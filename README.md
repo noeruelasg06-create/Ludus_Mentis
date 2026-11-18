@@ -42,8 +42,8 @@ git config --global user.email "tu-correo-de-GitHub"
 Ve a la carpeta donde quieras guardar el proyecto y clona la rama `beta`:
 
 ```bash
-mkdir -p ~/Documentos/semestre_5/Programacion_Avanzada
-cd ~/Documentos/semestre_5/Programacion_Avanzada
+mkdir 
+cd 
 git clone --branch beta --single-branch git@github.com:noeruelasg06-create/Ludus_Mentis.git
 cd Ludus_Mentis
 git status
