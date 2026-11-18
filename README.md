@@ -1,3 +1,66 @@
 # Ludus_Mentis
 
-hahha
+## Configuración inicial
+
+### 1. Configurar SSH con GitHub
+
+Si todavía no tienes una clave SSH, créala:
+
+```bash
+ssh-keygen -t ed25519 -C "tu-correo-de-GitHub"
+```
+
+Pulsa **Enter** para aceptar la ubicación sugerida. Si ya existe una clave y no quieres reemplazarla, no confirmes la sobrescritura.
+
+Inicia el agente SSH, agrega la clave y muestra la clave pública:
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_ed25519
+cat ~/.ssh/id_ed25519.pub
+```
+
+Copia la clave pública y agrégala en GitHub en **Settings → SSH and GPG keys → New SSH key**. Comparte únicamente la clave `.pub`; nunca compartas la clave privada `id_ed25519`.
+
+Prueba la conexión:
+
+```bash
+ssh -T git@github.com
+```
+
+### 2. Configurar Git
+
+Usa tu nombre y el correo asociado con GitHub:
+
+```bash
+git config --global user.name "Tu nombre"
+git config --global user.email "tu-correo-de-GitHub"
+```
+
+### 3. Clonar directamente la rama `beta`
+
+Ve a la carpeta donde quieras guardar el proyecto y clona la rama `beta`:
+
+```bash
+mkdir -p ~/Documentos/semestre_5/Programacion_Avanzada
+cd ~/Documentos/semestre_5/Programacion_Avanzada
+git clone --branch beta --single-branch git@github.com:noeruelasg06-create/Ludus_Mentis.git
+cd Ludus_Mentis
+git status
+```
+
+## Subir cambios a `beta`
+
+Después de editar archivos, ejecuta:
+
+```bash
+git add .
+git commit -m "Describe brevemente tus cambios"
+git push origin beta
+```
+
+Si `git status` indica que no hay cambios, no hace falta crear un commit. Antes de empezar a trabajar en una copia que ya existe, actualízala con:
+
+```bash
+git pull origin beta
+```
