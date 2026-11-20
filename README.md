@@ -49,6 +49,26 @@ cd Ludus_Mentis
 git status
 ```
 
+### 4. Instalar Pygame
+
+Activa el entorno de Python que usarás para el proyecto y luego instala Pygame:
+
+```bash
+python -m pip install pygame
+```
+
+En Linux, si el comando `python` no existe, usa:
+
+```bash
+python3 -m pip install pygame
+```
+
+Comprueba que se instaló correctamente:
+
+```bash
+python -c "import pygame; print(pygame.version.ver)"
+```
+
 ## Subir cambios a `beta`
 
 Después de editar archivos, ejecuta:
