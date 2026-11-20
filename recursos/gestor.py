@@ -2,7 +2,7 @@ import pygame
 
 from pathlib import Path
 
-from recursos.constantes import ANCHO,ALTO,FPS, FONDO
+from recursos.constantes import ANCHO,ALTO,FPS, FONDO, FONDO_2,FONDO_3
 
 
 class GestorRecursos:
@@ -20,11 +20,35 @@ class GestorRecursos:
             self.fondo, (ANCHO, ALTO)
         )
 
+        self.fondo_2 = pygame.image.load(
+            str(self.ruta / FONDO_2)
+        ).convert()
+
+        self.fondo_2 = pygame.transform.scale(
+            self.fondo_2, (ANCHO, ALTO)
+        )
+
+        self.fondo_3 = pygame.image.load(
+            str(self.ruta / FONDO_3)
+        ).convert()
+
+        self.fondo_3 = pygame.transform.scale(
+            self.fondo_3, (ANCHO, ALTO)
+        )
+
+        #aqui se pueden cargar otros recursos como imágenes, sonidos, etc. 
+
+
+
+
+
         # Animaciones
-        self.animaciones = {}
+        self.animaciones = {
+            "idle": self.cargar_frames("mascota_idle.png", 5,2)
+        }
 
 
-    def cargar_frames(self, nombre, cantidad):
+    def cargar_frames(self, nombre, cantidad, escala=1):
 
         hoja = pygame.image.load(
             str(self.ruta / "assets" / nombre)
@@ -39,6 +63,15 @@ class GestorRecursos:
 
             rect = pygame.Rect(i * ancho, 0, ancho, alto)
 
-            frames.append(hoja.subsurface(rect).copy())
+            frame = hoja.subsurface(rect).copy()
+
+            if escala != 1:
+
+                frame = pygame.transform.scale(
+                    frame,
+                    (int(ancho * escala), int(alto * escala))
+                )
+
+            frames.append(frame)
 
         return frames
