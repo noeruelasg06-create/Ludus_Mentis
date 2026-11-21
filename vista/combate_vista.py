@@ -1,6 +1,6 @@
 import pygame
 
-from recursos.constantes import ANCHO, ALTO,NEGRO,ROJO
+from recursos.constantes import ALTO, ANCHO, COMBATE_CONTROLES_HUD
 
 
 class CombateVista:
@@ -12,6 +12,7 @@ class CombateVista:
         self.lado_actual = "derecha"
         self.recursos = recursos
         self.accion_actual = None
+        self.fuente_controles = pygame.font.Font(None, 20)
 
         self.frames_actuales = recursos.animaciones["idle_derecha_mascota"]
         self.frame_actual = 0
@@ -25,10 +26,32 @@ class CombateVista:
 
     def dibujar(self, mascota_x, mascota_y):
 
-
         self.pantalla.blit(self.fondo_combate, (0, 0))
-
         self.pantalla.blit(self.frames_actuales[self.frame_actual], (mascota_x, mascota_y))
+        self._dibujar_controles()
+
+    def _dibujar_controles(self):
+        alto_panel = 44
+        margen = 10
+        panel = pygame.Surface((ANCHO - margen * 2, alto_panel), pygame.SRCALPHA)
+        pygame.draw.rect(
+            panel,
+            (10, 16, 28, 220),
+            panel.get_rect(),
+            border_radius=8,
+        )
+        self.pantalla.blit(panel, (margen, ALTO - alto_panel - margen))
+
+        ancho_grupo = panel.get_width() / len(COMBATE_CONTROLES_HUD)
+        for indice, instruccion in enumerate(COMBATE_CONTROLES_HUD):
+            texto = self.fuente_controles.render(instruccion, True, (245, 245, 245))
+            rect = texto.get_rect(
+                center=(
+                    margen + ancho_grupo * (indice + 0.5),
+                    ALTO - alto_panel / 2 - margen,
+                )
+            )
+            self.pantalla.blit(texto, rect)
 
     def actualizar(self, direccion, movimiento, accion=None, bloqueando=False):
 
