@@ -12,7 +12,7 @@ class PrincipalVista:
 
         self.fondo = recursos.fondo_2
 
-        self.frames = recursos.animaciones["idle"]
+        self.frames = recursos.animaciones["idle_mascota"]
 
         self.frame = 0
         self.contador = 0

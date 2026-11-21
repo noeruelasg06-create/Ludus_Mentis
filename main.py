@@ -90,7 +90,18 @@ def main():
         elif partida.estado == "combate":
         
             controlador_combate.procesar_eventos(eventos)
-            vista_combate.dibujar()
+            controlador_combate.actualizar_movimiento()
+            vista_combate.actualizar(
+                controlador_combate.mascota_direccion,
+                controlador_combate.mascota_movimiento,
+                controlador_combate.mascota_accion,
+                controlador_combate.mascota_bloqueando
+            )
+            controlador_combate.mascota_accion = None
+            vista_combate.dibujar(
+                controlador_combate.mascota_pocision_X,
+                controlador_combate.mascota_pocision_Y
+            )
 
 
         pygame.display.flip()

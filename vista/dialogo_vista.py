@@ -9,7 +9,7 @@ class DialogoVista:
 
         self.pantalla = pantalla
 
-        self.fondo = recursos.fondo_3
+        
 
         self.titulo = pygame.font.Font(None, 48)
 
@@ -20,7 +20,7 @@ class DialogoVista:
     def dibujar(self):
 
 
-        self.pantalla.blit(self.fondo, (0, 0))
+        self.pantalla.fill(AZUL)
 
 
         
