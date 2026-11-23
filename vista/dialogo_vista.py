@@ -93,9 +93,7 @@ class DialogoVista:
         self.texto = pygame.font.Font(None, DIALOGO_FONT_TEXTO)
         self.pequeno = pygame.font.Font(None, DIALOGO_FONT_PEQUENO)
 
-    def dibujar_texto_multilinea(
-        self, texto, x, y, max_ancho, color, max_lineas=None
-    ):
+    def _envolver_lineas(self, texto, max_ancho):
         linea_actual = ""
         lineas = []
 
@@ -111,6 +109,13 @@ class DialogoVista:
         if linea_actual:
             lineas.append(linea_actual)
 
+        return lineas
+
+    def dibujar_texto_multilinea(
+        self, texto, x, y, max_ancho, color, max_lineas=None
+    ):
+        lineas = self._envolver_lineas(texto, max_ancho)
+
         if max_lineas is not None and len(lineas) > max_lineas:
             lineas = lineas[:max_lineas]
             ultima = lineas[-1].rstrip()
@@ -122,6 +127,55 @@ class DialogoVista:
             superficie = self.texto.render(linea, True, color)
             self.pantalla.blit(
                 superficie, (x, y + indice * DIALOGO_LINEA_ALTO)
+            )
+
+    def dibujar_texto_con_scroll(
+        self, texto, x, y, max_ancho, color, max_lineas, escribiendo=False
+    ):
+        ancho_barra = 8
+        margen_barra = 10
+        ancho_texto = max_ancho - ancho_barra - margen_barra
+        lineas = self._envolver_lineas(texto, ancho_texto)
+        total_lineas = len(lineas)
+        scroll_max = max(0, total_lineas - max_lineas)
+        self.partida.dialogo_scroll_max = scroll_max
+
+        if escribiendo:
+            self.partida.dialogo_scroll = scroll_max
+        else:
+            scroll_actual = getattr(self.partida, "dialogo_scroll", 0)
+            self.partida.dialogo_scroll = max(
+                0, min(scroll_max, scroll_actual)
+            )
+
+        inicio = getattr(self.partida, "dialogo_scroll", 0)
+        visibles = lineas[inicio : inicio + max_lineas]
+
+        for indice, linea in enumerate(visibles):
+            superficie = self.texto.render(linea, True, color)
+            self.pantalla.blit(
+                superficie, (x, y + indice * DIALOGO_LINEA_ALTO)
+            )
+
+        if scroll_max > 0:
+            pista_x = x + max_ancho - ancho_barra
+            pista_alto = max_lineas * DIALOGO_LINEA_ALTO - 4
+            pygame.draw.rect(
+                self.pantalla,
+                DIALOGO_GRIS,
+                (pista_x, y, ancho_barra, pista_alto),
+                border_radius=4,
+            )
+            thumb_alto = max(
+                18, int(pista_alto * (max_lineas / total_lineas))
+            )
+            recorrido = pista_alto - thumb_alto
+            thumb_y = y + int((inicio / scroll_max) * recorrido)
+            pygame.draw.rect(
+                self.pantalla,
+                DIALOGO_CIAN,
+                (pista_x, thumb_y, ancho_barra, thumb_alto),
+                border_radius=4,
             )
 
     def dibujar_hud_emocional(self):
@@ -326,18 +380,22 @@ class DialogoVista:
             )
             self.pantalla.blit(estado, (x, caja_y + DIALOGO_CHAT_PENSANDO_Y))
         else:
-            if self.partida.dialogo_letras < len(self.partida.dialogo_texto_ia):
+            escribiendo = (
+                self.partida.dialogo_letras < len(self.partida.dialogo_texto_ia)
+            )
+            if escribiendo:
                 self.partida.dialogo_letras += DIALOGO_VELOCIDAD_TEXTO
             texto_visible = self.partida.dialogo_texto_ia[
                 : int(self.partida.dialogo_letras)
             ]
-            self.dibujar_texto_multilinea(
+            self.dibujar_texto_con_scroll(
                 texto_visible,
                 x,
                 caja_y + DIALOGO_CAJA_MARGEN_TEXTO,
                 max_ancho,
                 DIALOGO_BLANCO,
                 DIALOGO_CHAT_RESPUESTA_MAX_LINEAS,
+                escribiendo=escribiendo,
             )
 
             if (
@@ -363,9 +421,12 @@ class DialogoVista:
                 DIALOGO_ROJO,
             )
 
-        aviso = self.pequeno.render(
-            "[ENTER] Enviar  |  [TAB] Ir al combate", True, DIALOGO_GRIS
+        texto_ayuda = (
+            "[RUEDA / ↑↓] Scroll  |  [ENTER] Enviar  |  [TAB] Ir al combate"
+            if getattr(self.partida, "dialogo_scroll_max", 0) > 0
+            else "[ENTER] Enviar  |  [TAB] Ir al combate"
         )
+        aviso = self.pequeno.render(texto_ayuda, True, DIALOGO_GRIS)
         aviso_x = (
             DIALOGO_CAJA_X
             + caja_ancho

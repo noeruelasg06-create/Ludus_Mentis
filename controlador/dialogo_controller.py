@@ -37,6 +37,8 @@ class DialogoController:
         self.partida.dialogo_max_turnos = DIALOGO_TURNOS_MAXIMOS
         self.partida.dialogo_texto_ia = ""
         self.partida.dialogo_letras = 0
+        self.partida.dialogo_scroll = 0
+        self.partida.dialogo_scroll_max = 0
         self.partida.dialogo_input = ""
         self.partida.dialogo_pensando = False
         self.partida.dialogo_error = ""
@@ -50,6 +52,12 @@ class DialogoController:
         for evento in eventos:
             if evento.type == pygame.QUIT:
                 self.partida.activa = False
+            elif (
+                evento.type == pygame.MOUSEWHEEL
+                and self.partida.dialogo_fase == "chat"
+                and not self.partida.dialogo_pensando
+            ):
+                self._mover_scroll(-evento.y)
             elif evento.type == pygame.KEYDOWN:
                 if self.partida.dialogo_fase == "selector":
                     personajes = tuple(DIALOGO_PERSONAJES)
@@ -70,7 +78,11 @@ class DialogoController:
                     self.partida.dialogo_fase == "chat"
                     and not self.partida.dialogo_pensando
                 ):
-                    if evento.key == pygame.K_RETURN:
+                    if evento.key == pygame.K_UP:
+                        self._mover_scroll(-1)
+                    elif evento.key == pygame.K_DOWN:
+                        self._mover_scroll(1)
+                    elif evento.key == pygame.K_RETURN:
                         mensaje = self.partida.dialogo_input.strip()
                         if mensaje:
                             self.iniciar_consulta_ia(mensaje)
@@ -86,6 +98,11 @@ class DialogoController:
                 elif self.partida.dialogo_fase == "conclusion":
                     if evento.key == pygame.K_RETURN:
                         self.partida.dialogo_fase = "cargando"
+
+    def _mover_scroll(self, delta):
+        scroll_actual = getattr(self.partida, "dialogo_scroll", 0)
+        scroll_max = getattr(self.partida, "dialogo_scroll_max", 0)
+        self.partida.dialogo_scroll = max(0, min(scroll_max, scroll_actual + delta))
 
     def actualizar(self):
         if self.partida.dialogo_pensando:
@@ -122,6 +139,8 @@ class DialogoController:
         self.partida.dialogo_historial = []
         self.partida.dialogo_texto_ia = self.partida.dialogo_saludo_inicial
         self.partida.dialogo_letras = 0
+        self.partida.dialogo_scroll = 0
+        self.partida.dialogo_scroll_max = 0
         self.partida.dialogo_input = ""
         self.partida.dialogo_error = ""
         self.partida.dialogo_afectado = None
@@ -185,6 +204,8 @@ class DialogoController:
             f"[{self.partida.dialogo_enemigo}]: {resultado['respuesta']}"
         )
         self.partida.dialogo_letras = 0
+        self.partida.dialogo_scroll = 0
+        self.partida.dialogo_scroll_max = 0
         self.partida.dialogo_error = ""
 
         suma_emocional = (
