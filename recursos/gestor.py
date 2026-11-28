@@ -2,7 +2,7 @@ import pygame
 
 from pathlib import Path
 
-from recursos.constantes import ANCHO,ALTO,FPS, FONDO, FONDO_2,FONDO_3
+from recursos.constantes import ANCHO, ALTO, FONDO, FONDO_2, FONDO_3, FONDOS_PRINCIPAL
 
 
 class GestorRecursos:
@@ -35,6 +35,14 @@ class GestorRecursos:
         self.fondo_3 = pygame.transform.scale(
             self.fondo_3, (ANCHO, ALTO)
         )
+
+        self.fondos_principal = {
+            habitacion: pygame.transform.scale(
+                pygame.image.load(str(self.ruta / ruta)).convert(),
+                (ANCHO, ALTO),
+            )
+            for habitacion, ruta in FONDOS_PRINCIPAL.items()
+        }
 
         #aqui se pueden cargar otros recursos como imágenes, sonidos, etc. 
 
