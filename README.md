@@ -69,6 +69,21 @@ Comprueba que se instaló correctamente:
 python -c "import pygame; print(pygame.version.ver)"
 ```
 
+### 5. Configurar Ollama para el diálogo
+
+Instala Ollama desde [ollama.com](https://ollama.com/), inicia el servicio y
+descarga el modelo configurado para el juego:
+
+```bash
+ollama pull qwen2.5:7b-instruct
+```
+
+El juego envía los mensajes a `http://localhost:11434` y recibe respuestas
+JSON para la contestación, emoción y cambios de confianza/miedo. La personalidad
+de cada adversario y las instrucciones están en
+[`recursos/personalidades.txt`](./recursos/personalidades.txt). El modelo y la
+dirección del servicio se configuran en `recursos/constantes.py`.
+
 ## Subir cambios a `beta`
 
 Después de editar archivos, ejecuta:

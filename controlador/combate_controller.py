@@ -1,5 +1,10 @@
 import pygame
-from recursos.constantes import GRAVEDAD, SALTO_ALTURA
+from recursos.constantes import (
+    COMBATE_FRENO_AIRE,
+    COMBATE_VELOCIDAD_AIRE,
+    GRAVEDAD,
+    SALTO_ALTURA,
+)
 
 class CombateController:
 
@@ -29,38 +34,60 @@ class CombateController:
                 self.partida.activa = False
 
             elif evento.type == pygame.KEYDOWN: 
-                if evento.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                if evento.key in (pygame.K_a, pygame.K_d):
                     if evento.key not in self.teclas_direccion:
                         self.teclas_direccion.append(evento.key)
 
-                if evento.key == pygame.K_SPACE:
-                    print("se pulso espacio, cambio de estado a incio")
+                if evento.key == pygame.K_ESCAPE:
                     self.partida.estado = "inicio"
 
-                if evento.key == pygame.K_q:
+                if evento.key == pygame.K_j:
                     self.mascota_accion = "ataque"
 
-                if evento.key == pygame.K_p:
+                if evento.key == pygame.K_k:
                     self.mascota_bloqueando = True
 
-                if evento.key == pygame.K_e:
+                if evento.key in (pygame.K_w, pygame.K_SPACE):
                     if not self.mascota_saltando:
                         self.mascota_accion = "salto"
                         self.mascota_saltando = True
+                        self.mascota_velocidad_x = max(
+                            -COMBATE_VELOCIDAD_AIRE,
+                            min(self.mascota_velocidad_x, COMBATE_VELOCIDAD_AIRE),
+                        )
                         self.mascota_velocidad_y = -SALTO_ALTURA
                 
             elif evento.type == pygame.KEYUP:
                 if evento.key in self.teclas_direccion:
                     self.teclas_direccion.remove(evento.key)
-                elif evento.key == pygame.K_p:
+                elif evento.key == pygame.K_k:
                     self.mascota_bloqueando = False
 
 
-    def actualizar_movimiento(self):
+    def actualizar_movimiento(self, ataque_en_curso=False):
 
         self.mascota_movimiento = False
+        inmovilizado = self.mascota_bloqueando or self.mascota_accion == "ataque" or ataque_en_curso
 
         if self.mascota_saltando:
+            if inmovilizado:
+                self.mascota_velocidad_x = 0
+            elif self.teclas_direccion:
+                tecla_direccion = self.teclas_direccion[-1]
+                self.mascota_velocidad_x = (
+                    -COMBATE_VELOCIDAD_AIRE
+                    if tecla_direccion == pygame.K_a
+                    else COMBATE_VELOCIDAD_AIRE
+                )
+                self.mascota_direccion = (
+                    "run_izquierda_mascota"
+                    if tecla_direccion == pygame.K_a
+                    else "run_derecha_mascota"
+                )
+                self.mascota_movimiento = True
+            else:
+                self.mascota_velocidad_x *= COMBATE_FRENO_AIRE
+
             self.mascota_pocision_X += self.mascota_velocidad_x
             self.mascota_pocision_Y += self.mascota_velocidad_y
             self.mascota_velocidad_y += GRAVEDAD
@@ -73,19 +100,23 @@ class CombateController:
 
             return
 
+        if inmovilizado:
+            self.mascota_velocidad_x = 0
+            return
+
         if not self.teclas_direccion:
             self.mascota_velocidad_x = 0
             return
 
         tecla_direccion = self.teclas_direccion[-1]
 
-        if tecla_direccion == pygame.K_LEFT:
+        if tecla_direccion == pygame.K_a:
             self.mascota_velocidad_x = -5
             self.mascota_pocision_X += self.mascota_velocidad_x
             self.mascota_direccion = "run_izquierda_mascota"
             self.mascota_movimiento = True
 
-        elif tecla_direccion == pygame.K_RIGHT:
+        elif tecla_direccion == pygame.K_d:
             self.mascota_velocidad_x = 5
             self.mascota_pocision_X += self.mascota_velocidad_x
             self.mascota_direccion = "run_derecha_mascota"
