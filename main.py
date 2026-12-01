@@ -39,34 +39,33 @@ def main():
     partida = Partida()
 
 
-    #aqui se crean los controladores y vistas para cada estado del juego
-    #incio
+    # aqui se crean los controladores y vistas para cada estado del juego
+    # incio
     controlador_inicio = InicioController(partida)
     vista_inicio = InicioVista(pantalla, partida, recursos)
+    controlador_inicio.vista = vista_inicio
 
-    #juego
+    # juego
+    # juego
     controlador_principal = PrincipalController(partida)
     vista_principal = PrincipalVista(pantalla, partida, recursos)
+    controlador_principal.vista = vista_principal
 
-    #dialogo
+    # dialogo
     controlador_dialogo = DialogoController(partida)
     vista_dialogo = DialogoVista(pantalla, partida, recursos)
 
-    #combate
+    # combate
     controlador_combate = CombateController(partida)
     vista_combate = CombateVista(pantalla, partida, recursos)
 
 
-
-
-
-        
     # Bucle principal
     while partida.activa:
 
         eventos = pygame.event.get()
 
-        #aqui se controlan las ventanas y se dibujan las vistas correspondientes
+        # aqui se controlan las ventanas y se dibujan las vistas correspondientes
 
         if partida.estado == "inicio":
 
@@ -82,13 +81,13 @@ def main():
 
 
         elif partida.estado == "dialogo":
-            
+
             controlador_dialogo.procesar_eventos(eventos)
             vista_dialogo.dibujar()
 
 
         elif partida.estado == "combate":
-        
+
             controlador_combate.procesar_eventos(eventos)
             controlador_combate.actualizar_movimiento()
             vista_combate.actualizar(
