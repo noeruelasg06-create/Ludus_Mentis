@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import pygame
 
+from controlador.principal_controller import PrincipalController
+from modelo.partida import Partida
 from modelo.sqlite_repository import SQLiteRepository
 from recursos.constantes import CONTROLES_PREDETERMINADOS
 
@@ -53,12 +55,66 @@ class PersistenciaEconomiaTests(unittest.TestCase):
         consumida, economia = self.persistencia.consumir_articulo("pay_manzana")
         self.assertTrue(consumida)
         self.assertEqual(economia["inventario"]["pay_manzana"], 0)
+        self.persistencia.comprar_articulo("manzana")
+        self.persistencia.comprar_articulo("leche")
+        self.assertTrue(self.persistencia.consumir_articulo("manzana")[0])
+        self.assertTrue(self.persistencia.consumir_articulo("leche")[0])
+        with self.assertRaisesRegex(ValueError, "no se puede consumir"):
+            self.persistencia.consumir_articulo("harina")
         self.assertEqual(
             len(self.persistencia.consultar_tabla("economia")),
-            6,
+            10,
         )
         with self.assertRaises(ValueError):
             self.persistencia.comprar_articulo("pay_manzana")
+
+    def test_consumir_comida_persistida_recupera_vida(self):
+        partida = Partida()
+        partida.vida = 25
+        self.persistencia.comprar_articulo("manzana")
+        partida.inventario.update(self.persistencia.cargar_economia()["inventario"])
+
+        class VistaFalsa:
+            mensaje_modal = ""
+
+            def accion_modal_en(self, posicion):
+                return "comer", "manzana"
+
+        controlador = PrincipalController(
+            partida,
+            VistaFalsa(),
+            persistencia=self.persistencia,
+        )
+        controlador._procesar_evento_modal((0, 0))
+
+        self.assertEqual(partida.vida, 35)
+        self.assertEqual(partida.inventario["manzana"], 0)
+
+    def test_consumir_pay_persistido_activa_bono_para_siguiente_combate(self):
+        partida = Partida()
+        partida.vida = 0
+        for item in ("harina", "huevo", "manzana", "leche"):
+            self.persistencia.comprar_articulo(item)
+        creado, economia = self.persistencia.cocinar_receta("pay_manzana")
+        self.assertTrue(creado)
+        partida.inventario.update(economia["inventario"])
+
+        class VistaFalsa:
+            mensaje_modal = ""
+
+            def accion_modal_en(self, posicion):
+                return "comer", "pay_manzana"
+
+        controlador = PrincipalController(
+            partida,
+            VistaFalsa(),
+            persistencia=self.persistencia,
+        )
+        controlador._procesar_evento_modal((0, 0))
+
+        self.assertEqual(partida.vida, 60)
+        self.assertEqual(partida.inventario["pay_manzana"], 0)
+        self.assertTrue(partida.bono_pay_pendiente)
 
     def test_compra_sin_saldo_no_modifica_datos(self):
         self.persistencia.conexion.execute(

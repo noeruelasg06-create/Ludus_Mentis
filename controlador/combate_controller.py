@@ -62,7 +62,7 @@ class CombateController:
         "jump": {"dur": 8},
         "crouch": {"dur": 8},
         "block": {"dur": 8},
-        "parry": {"dur": 4},
+        "parry": {"dur": 60},
         "jab": {
             "dur": COMBATE_ANIMACION_ATAQUE_TICKS,
             "damage": 55,
@@ -99,7 +99,7 @@ class CombateController:
     ESTADOS_OCUPADO = ("jab", "strong", "special", "parry", "hitstun", "tumble", "defeated")
 
     # Ventana (en frames) durante la cual un "parry" realmente para un golpe.
-    VENTANA_PARRY = 10
+    VENTANA_PARRY = 60
 
     # NUEVO: configuración de la ENTIDAD por dificultad (reemplaza al viejo
     # IA_PROFILES / actualizar_ia, que hacía que la entidad caminara y
@@ -115,6 +115,8 @@ class CombateController:
 
     def __init__(self, partida, recursos=None, persistencia=None):
         self.partida = partida
+        if not hasattr(self.partida, "bono_pay_pendiente"):
+            self.partida.bono_pay_pendiente = False
         if not hasattr(self.partida, "controles"):
             self.partida.controles = CONTROLES_PREDETERMINADOS.copy()
         self.recursos = recursos
@@ -128,6 +130,7 @@ class CombateController:
 
         suelo = COMBATE_SUELO
         self.player = Fighter(125, suelo, 1)
+        self.player.health = self.partida.vida * 10
         self.enemy = Fighter(595, suelo, -1)
         self.players = (self.player, self.enemy)
         self.difficulty = "normal"
@@ -140,8 +143,10 @@ class CombateController:
 
         self.projectiles = []
         self.efectos = []
+        self.bono_pay_activo = False
         self.pausado = False
         self.fin_timer = None
+        self.batalla_resuelta = False
         self.pressed = set()
         self.held = set()
         self.attack_sequence = 0
@@ -183,13 +188,17 @@ class CombateController:
 
     def reiniciar_pelea(self):
         suelo = COMBATE_SUELO
+        self.bono_pay_activo = self.partida.bono_pay_pendiente
+        self.partida.bono_pay_pendiente = False
         self.player = Fighter(125, suelo, 1)
+        self.player.health = self.partida.vida * 10
         self.enemy = Fighter(595, suelo, -1)
         self.players = (self.player, self.enemy)
         self.projectiles.clear()
         self.efectos.clear()
         self.pausado = False
         self.fin_timer = None
+        self.batalla_resuelta = False
         self.pressed.clear()
         self.held.clear()
         self.attack_sequence = 0
@@ -212,7 +221,7 @@ class CombateController:
                 self.partida.activa = False
             elif evento.type == pygame.KEYDOWN:
                 if self.fin_timer is not None:
-                    if evento.key == pygame.K_SPACE:
+                    if evento.key == pygame.K_F3:
                         self.partida.estado = "principal"
                     continue
                 if self.pausado:
@@ -231,7 +240,7 @@ class CombateController:
                     continue
                 self.pressed.add(evento.key)
                 self.held.add(evento.key)
-                if evento.key == pygame.K_SPACE:
+                if evento.key == pygame.K_F3:
                     self._registrar_abandono()
                     self.partida.estado = "principal"
                 if pygame.K_1 <= evento.key <= pygame.K_4:
@@ -400,6 +409,7 @@ class CombateController:
                     )
                 if recompensa:
                     self.partida.dinero += recompensa
+                self._registrar_resultado_batalla()
 
         self.mascota_pocision_X = self.player.x
         self.mascota_pocision_Y = self.player.y
@@ -416,6 +426,14 @@ class CombateController:
                 self.player.health,
                 self.enemy.health,
             )
+        self._registrar_resultado_batalla()
+
+    def _registrar_resultado_batalla(self):
+        if self.batalla_resuelta:
+            return
+        self.partida.vida = round(self.player.health / 10)
+        self.partida.mascota.ensuciar(30)
+        self.batalla_resuelta = True
 
     def actualizar_entidad(self):
         """
@@ -630,6 +648,11 @@ class CombateController:
                         if proyectil["owner"] is self.enemy
                         else 90
                     )
+                    if (
+                        proyectil["owner"] is self.player
+                        and self.bono_pay_activo
+                    ):
+                        daño = int(daño * 1.3)
                     objetivo.health = max(0, objetivo.health - daño)
                     if objetivo.health <= 0:
                         self.derrotar_fighter(objetivo, proyectil["vx"])
@@ -733,6 +756,12 @@ class CombateController:
                 else:
                     tipo = "HIT"
                     damage = self.aplicar_scaling(atacante, data)
+                if (
+                    atacante is self.player
+                    and self.bono_pay_activo
+                    and tipo == "BLOCK"
+                ):
+                    damage = int(damage * 1.3)
 
                 defensor.health = max(0, defensor.health - damage)
                 self.agregar_efecto(
@@ -843,7 +872,10 @@ class CombateController:
         minima = {"super": 0.5, "special": 0.2, "light": 0.1, "medium": 0.1, "heavy": 0.1}[strength]
         reduction = {"super": 0.10, "special": 0.10, "light": 0.08, "medium": 0.09, "heavy": 0.10}[strength]
         scaling = max(minima, 1.0 - (atacante.combo - 1) * reduction)
-        return int(data["damage"] * scaling)
+        damage = int(data["damage"] * scaling)
+        if atacante is self.player and self.bono_pay_activo:
+            damage = int(damage * 1.3)
+        return damage
 
     def actualizar_estado(self, fighter):
         if fighter.combo_timer > 0:

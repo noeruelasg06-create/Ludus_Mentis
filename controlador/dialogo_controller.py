@@ -75,7 +75,7 @@ class DialogoController:
             ):
                 self._mover_scroll(-evento.y)
             elif evento.type == pygame.KEYDOWN:
-                if evento.key == pygame.K_t and self._puede_saltar_fase():
+                if evento.key == pygame.K_F2 and self._puede_saltar_fase():
                     self.saltar_fase()
                     continue
 
@@ -128,9 +128,7 @@ class DialogoController:
                         self.partida.dialogo_fase = "cargando"
 
     def _puede_saltar_fase(self):
-        if self.partida.dialogo_fase != "chat":
-            return True
-        return self.partida.dialogo_pensando or not self.partida.dialogo_input
+        return self.partida.dialogo_fase in ("instrucciones", "conclusion", "cargando")
 
     def saltar_fase(self):
         fase = self.partida.dialogo_fase

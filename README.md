@@ -115,6 +115,14 @@ SQLite** se pueden revisar las partidas, combates, artículos, inventario,
 recetas, movimientos y controles; esas secciones relacionadas son de solo
 lectura para evitar cambios accidentales.
 
+La pantalla principal muestra la vida porcentual junto al dinero. Cada batalla
+terminada conserva la vida restante y agrega hasta 30 puntos de suciedad a la
+mascota (sin superar 100). En **Comer**, la manzana, la leche y el pay recuperan
+10 puntos porcentuales de vida; el pay recupera 60 y además otorga +30% al
+ataque lateral y de proyectil durante el siguiente combate. Consumir más de un
+pay no acumula el bono. **Descansar** recupera 5 puntos; la vida nunca supera
+el 100%.
+
 En el selector de adversario puedes elegir entre Lancer y Spectro. El fondo
 cambia con la flecha de selección y cada rival usa sus propias animaciones en
 combate. Las hojas nuevas de Spectro usan doce cuadros; se conserva el canal

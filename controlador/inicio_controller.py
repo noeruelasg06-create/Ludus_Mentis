@@ -94,7 +94,7 @@ class InicioController:
                     and self.vista.fase == "cargando"
                 ):
                     self.vista.saltar_intro()
-                elif evento.key == pygame.K_SPACE:
+                elif evento.key == pygame.K_F3:
                     self.reproducir_efecto("iniciar")
                     self.partida.estado = "principal"
                 elif evento.key == pygame.K_ESCAPE and self.vista and self.vista.fase == "ajustes":

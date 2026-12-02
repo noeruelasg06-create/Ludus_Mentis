@@ -101,7 +101,12 @@ class PrincipalController:
     def _procesar_accion(self, pos):
         for nombre, boton in self.vista.btn_acciones.items():
             if boton.collidepoint(pos):
-                if nombre == "Comprar":
+                if nombre == "Descansar":
+                    self.reproducir_efecto("victoria")
+                    if hasattr(self.vista, "iniciar_fundido_negro"):
+                        self.vista.iniciar_fundido_negro()
+                    self.partida.descansar()
+                elif nombre == "Comprar":
                     self.reproducir_efecto()
                     self.vista.abrir_modal("tienda")
                 elif nombre == "Cocinar":
@@ -111,8 +116,13 @@ class PrincipalController:
                     self.reproducir_efecto()
                     self.vista.abrir_modal("comida")
                 elif nombre == "Combatir":
-                    self.reproducir_efecto("iniciar")
-                    self.partida.estado = "dialogo"
+                    if self.partida.vida == 0:
+                        self.vista.mostrar_mensaje(
+                            "No es posible combatir sin puntos de vida"
+                        )
+                    else:
+                        self.reproducir_efecto("iniciar")
+                        self.partida.estado = "dialogo"
                 else:
                     self.reproducir_efecto()
                     getattr(self.partida, nombre.lower())()
@@ -163,11 +173,15 @@ class PrincipalController:
                 if self.persistencia:
                     comio, economia = self.persistencia.consumir_articulo(item)
                     self._cargar_economia(economia)
+                    if comio:
+                        self.partida.aplicar_efecto_consumible(item)
                     self.vista.mensaje_modal = (
                         "" if comio else "No tienes unidades de ese artículo."
                     )
                 else:
-                    self.partida.comer_item(item)
-                    self.vista.mensaje_modal = ""
+                    comio = self.partida.comer_item(item)
+                    self.vista.mensaje_modal = (
+                        "" if comio else "No tienes unidades de ese artículo."
+                    )
             except (ValueError, RuntimeError, sqlite3.Error) as error:
                 self.vista.mensaje_modal = str(error)

@@ -11,7 +11,6 @@ from recursos.constantes import (
     DIALOGO_AVISO_MARGEN_DERECHO,
     DIALOGO_BLANCO,
     DIALOGO_CAJA_ALTO,
-    DIALOGO_CAJA_ALPHA,
     DIALOGO_CAJA_BORDE,
     DIALOGO_CAJA_AVISO_Y,
     DIALOGO_CAJA_MARGEN_INFERIOR,
@@ -28,10 +27,8 @@ from recursos.constantes import (
     DIALOGO_CARGA_Y,
     DIALOGO_CIAN,
     DIALOGO_CONCLUSION_AVISO_MARGEN,
-    DIALOGO_CHAT_AFECTACION_Y,
     DIALOGO_CHAT_ERROR_Y,
     DIALOGO_CHAT_PENSANDO_Y,
-    DIALOGO_CHAT_RESPUESTA_MAX_LINEAS,
     DIALOGO_CURSOR_ESTADOS,
     DIALOGO_ESTADISTICA_MAXIMA,
     DIALOGO_PUNTOS_CICLO,
@@ -69,7 +66,6 @@ from recursos.constantes import (
     DIALOGO_MORADO,
     DIALOGO_PANEL_ALPHA,
     DIALOGO_SELECTOR_DESPLAZAMIENTO_Y,
-    DIALOGO_SELECTOR_PANEL_ALPHA,
     DIALOGO_BARRA_BORDE,
     DIALOGO_ROJO,
     DIALOGO_SELECTOR_OPCION_1_Y,
@@ -84,6 +80,10 @@ from recursos.constantes import (
     NEGRO,
 )
 
+# Nivel de transparencia de la caja inferior (0 = invisible, 255 = opaco)
+ALPHA_CAJA_INFERIOR = 135
+ALPHA_INPUT_INFERIOR = 175
+
 
 class DialogoVista:
     def __init__(self, pantalla, partida, recursos, personajes):
@@ -96,21 +96,53 @@ class DialogoVista:
         self.texto = pygame.font.Font(None, DIALOGO_FONT_TEXTO)
         self.pequeno = pygame.font.Font(None, DIALOGO_FONT_PEQUENO)
 
-    def _envolver_lineas(self, texto, max_ancho):
-        linea_actual = ""
-        lineas = []
-
-        for palabra in texto.split():
-            prueba = f"{linea_actual}{palabra} "
-            if self.texto.size(prueba)[0] <= max_ancho:
-                linea_actual = prueba
+    def _partir_palabra_larga(self, palabra, max_ancho):
+        trozos = []
+        actual = ""
+        for caracter in palabra:
+            if self.texto.size(actual + caracter)[0] <= max_ancho:
+                actual += caracter
             else:
-                if linea_actual:
-                    lineas.append(linea_actual)
-                linea_actual = f"{palabra} "
+                if actual:
+                    trozos.append(actual)
+                actual = caracter
+        if actual:
+            trozos.append(actual)
+        return trozos or [palabra]
 
-        if linea_actual:
-            lineas.append(linea_actual)
+    def _envolver_lineas(self, texto, max_ancho):
+        lineas = []
+        parrafos = texto.splitlines() if texto else [""]
+
+        for parrafo in parrafos:
+            palabras = parrafo.split(" ")
+            linea_actual = ""
+
+            for palabra in palabras:
+                if not palabra:
+                    continue
+
+                if self.texto.size(palabra)[0] > max_ancho:
+                    if linea_actual:
+                        lineas.append(linea_actual.rstrip())
+                        linea_actual = ""
+                    trozos = self._partir_palabra_larga(palabra, max_ancho)
+                    lineas.extend(trozos[:-1])
+                    linea_actual = f"{trozos[-1]} "
+                    continue
+
+                prueba = f"{linea_actual}{palabra} "
+                if self.texto.size(prueba)[0] <= max_ancho:
+                    linea_actual = prueba
+                else:
+                    if linea_actual:
+                        lineas.append(linea_actual.rstrip())
+                    linea_actual = f"{palabra} "
+
+            if linea_actual:
+                lineas.append(linea_actual.rstrip())
+            elif not parrafo:
+                lineas.append("")
 
         return lineas
 
@@ -133,12 +165,32 @@ class DialogoVista:
             )
 
     def dibujar_texto_con_scroll(
-        self, texto, x, y, max_ancho, color, max_lineas, escribiendo=False
+        self,
+        texto,
+        x,
+        y,
+        max_ancho,
+        color,
+        max_lineas,
+        escribiendo=False,
+        texto_completo=None,
     ):
         ancho_barra = 8
         margen_barra = 10
         ancho_texto = max_ancho - ancho_barra - margen_barra
-        lineas = self._envolver_lineas(texto, ancho_texto)
+
+        if texto_completo is not None:
+            lineas_totales = self._envolver_lineas(texto_completo, ancho_texto)
+            lineas = []
+            restantes = len(texto)
+            for linea in lineas_totales:
+                if restantes <= 0:
+                    break
+                lineas.append(linea[:restantes])
+                restantes -= len(linea) + 1
+        else:
+            lineas = self._envolver_lineas(texto, ancho_texto)
+
         total_lineas = len(lineas)
         scroll_max = max(0, total_lineas - max_lineas)
         self.partida.dialogo_scroll_max = scroll_max
@@ -154,15 +206,23 @@ class DialogoVista:
         inicio = getattr(self.partida, "dialogo_scroll", 0)
         visibles = lineas[inicio : inicio + max_lineas]
 
+        clip_anterior = self.pantalla.get_clip()
+        alto_area = (
+            (max_lineas - 1) * DIALOGO_LINEA_ALTO + self.texto.get_linesize()
+        )
+        self.pantalla.set_clip(pygame.Rect(x, y, max_ancho, alto_area))
+
         for indice, linea in enumerate(visibles):
             superficie = self.texto.render(linea, True, color)
             self.pantalla.blit(
                 superficie, (x, y + indice * DIALOGO_LINEA_ALTO)
             )
 
+        self.pantalla.set_clip(clip_anterior)
+
         if scroll_max > 0:
             pista_x = x + max_ancho - ancho_barra
-            pista_alto = max_lineas * DIALOGO_LINEA_ALTO - 4
+            pista_alto = alto_area
             pygame.draw.rect(
                 self.pantalla,
                 DIALOGO_GRIS,
@@ -194,10 +254,20 @@ class DialogoVista:
             DIALOGO_HUD_BORDE,
         )
 
+        rasgo_corto = self.partida.dialogo_personalidad.partition(".")[0].strip()
         texto_1 = (
             f"ADVERSARIO: {self.partida.dialogo_enemigo} | "
-            f"Rasgo: {self.partida.dialogo_personalidad}"
+            f"Rasgo: {rasgo_corto}"
         )
+        max_ancho_hud = hud_ancho - DIALOGO_HUD_TEXTO_X * 2
+        if self.pequeno.size(texto_1)[0] > max_ancho_hud:
+            while (
+                len(texto_1) > 3
+                and self.pequeno.size(f"{texto_1}...")[0] > max_ancho_hud
+            ):
+                texto_1 = texto_1[:-1].rstrip()
+            texto_1 = f"{texto_1}..."
+
         texto_2 = (
             f"EMOCIÓN: {self.partida.dialogo_emocion.upper()} "
             f"(Turno {self.partida.dialogo_turnos}/"
@@ -205,13 +275,17 @@ class DialogoVista:
         )
         self.pantalla.blit(
             self.pequeno.render(texto_1, True, DIALOGO_BLANCO),
-            (DIALOGO_HUD_X + DIALOGO_HUD_TEXTO_X,
-             DIALOGO_HUD_Y + DIALOGO_HUD_TEXTO_Y1),
+            (
+                DIALOGO_HUD_X + DIALOGO_HUD_TEXTO_X,
+                DIALOGO_HUD_Y + DIALOGO_HUD_TEXTO_Y1,
+            ),
         )
         self.pantalla.blit(
             self.pequeno.render(texto_2, True, DIALOGO_AMARILLO),
-            (DIALOGO_HUD_X + DIALOGO_HUD_TEXTO_X,
-             DIALOGO_HUD_Y + DIALOGO_HUD_TEXTO_Y2),
+            (
+                DIALOGO_HUD_X + DIALOGO_HUD_TEXTO_X,
+                DIALOGO_HUD_Y + DIALOGO_HUD_TEXTO_Y2,
+            ),
         )
 
         confianza = self.partida.dialogo_confianza
@@ -247,8 +321,10 @@ class DialogoVista:
         )
         self.pantalla.blit(
             texto_total,
-            (DIALOGO_HUD_X + hud_ancho - DIALOGO_HUD_TOTAL_MARGEN,
-             confianza_y),
+            (
+                DIALOGO_HUD_X + hud_ancho - DIALOGO_HUD_TOTAL_MARGEN,
+                confianza_y,
+            ),
         )
 
     def _dibujar_barra(self, x, y, valor, color):
@@ -258,9 +334,12 @@ class DialogoVista:
             (x, y, DIALOGO_HUD_BARRA_ANCHO, DIALOGO_HUD_BARRA_ALTO),
             DIALOGO_BARRA_BORDE,
         )
-        relleno_ancho = int(
-            (valor / DIALOGO_ESTADISTICA_MAXIMA)
-            * DIALOGO_HUD_BARRA_RELLENO_ANCHO
+        relleno_ancho = max(
+            0,
+            int(
+                (valor / DIALOGO_ESTADISTICA_MAXIMA)
+                * DIALOGO_HUD_BARRA_RELLENO_ANCHO
+            ),
         )
         pygame.draw.rect(
             self.pantalla,
@@ -295,13 +374,10 @@ class DialogoVista:
         if fase == "selector":
             caja_y += DIALOGO_SELECTOR_DESPLAZAMIENTO_Y
         caja_ancho = ANCHO - DIALOGO_CAJA_X * 2
-        caja = pygame.Surface((caja_ancho, DIALOGO_CAJA_ALTO))
-        caja.set_alpha(
-            DIALOGO_SELECTOR_PANEL_ALPHA
-            if fase == "selector"
-            else DIALOGO_CAJA_ALPHA
-        )
-        caja.fill(NEGRO)
+
+        # Caja inferior semitransparente para dejar ver al enemigo y el fondo
+        caja = pygame.Surface((caja_ancho, DIALOGO_CAJA_ALTO), pygame.SRCALPHA)
+        caja.fill((NEGRO[0], NEGRO[1], NEGRO[2], ALPHA_CAJA_INFERIOR))
         self.pantalla.blit(caja, (DIALOGO_CAJA_X, caja_y))
         pygame.draw.rect(
             self.pantalla,
@@ -367,7 +443,8 @@ class DialogoVista:
             self.titulo.render("OBJETIVO DE NEGOCIACIÓN", True, DIALOGO_AMARILLO),
             (
                 x,
-                caja_y + DIALOGO_CAJA_TITULO_Y
+                caja_y
+                + DIALOGO_CAJA_TITULO_Y
                 - DIALOGO_TITULO_INSTRUCCION_Y_OFFSET,
             ),
         )
@@ -376,16 +453,21 @@ class DialogoVista:
             "La negociación puede cambiar su confianza o miedo; si no lo "
             f"convences en {DIALOGO_TURNOS_MAXIMOS} turnos, comenzará el combate."
         )
+        texto_y = caja_y + DIALOGO_CAJA_TEXTO_Y
+        limite_y = caja_y + DIALOGO_CAJA_ALTO - DIALOGO_CAJA_AVISO_Y - 8
+        max_lineas = max(1, (limite_y - texto_y) // DIALOGO_LINEA_ALTO)
+
         self.dibujar_texto_multilinea(
             mensaje,
             x,
-            caja_y + DIALOGO_CAJA_TEXTO_Y,
+            texto_y,
             caja_ancho - DIALOGO_CAJA_MARGEN_TEXTO * 2,
             DIALOGO_BLANCO,
+            max_lineas=max_lineas,
         )
         self.pantalla.blit(
             self.pequeno.render(
-                "Presiona [ENTER] para iniciar la conversación",
+                "Presiona [ENTER] para iniciar la conversación  |  [F2] Saltar",
                 True,
                 DIALOGO_VERDE,
             ),
@@ -395,13 +477,16 @@ class DialogoVista:
     def _dibujar_chat(self, caja_y, caja_ancho):
         x = DIALOGO_CAJA_X + DIALOGO_INPUT_MARGEN
         max_ancho = caja_ancho - DIALOGO_INPUT_MARGEN * 2
+        input_y = caja_y + DIALOGO_CAJA_ALTO - DIALOGO_INPUT_Y_OFFSET
+        aviso_y = caja_y + DIALOGO_CAJA_ALTO - DIALOGO_AVISO_INFERIOR
+
         if self.partida.dialogo_pensando:
             puntos = "." * (
                 (pygame.time.get_ticks() // DIALOGO_ANIMACION_ESPERA_MS)
                 % DIALOGO_PUNTOS_CICLO
             )
             estado = self.texto.render(
-                f"Ollama está pensando{puntos}", True, DIALOGO_CIAN
+                f"El enemigo está pensando{puntos}", True, DIALOGO_CIAN
             )
             self.pantalla.blit(estado, (x, caja_y + DIALOGO_CHAT_PENSANDO_Y))
         else:
@@ -413,14 +498,28 @@ class DialogoVista:
             texto_visible = self.partida.dialogo_texto_ia[
                 : int(self.partida.dialogo_letras)
             ]
+
+            texto_y = caja_y + DIALOGO_CAJA_MARGEN_TEXTO
+            limite_inferior_texto = aviso_y - 6
+            espacio_vertical = max(
+                self.texto.get_linesize(), limite_inferior_texto - texto_y
+            )
+            max_lineas_seguro = max(
+                1,
+                1
+                + (espacio_vertical - self.texto.get_linesize())
+                // DIALOGO_LINEA_ALTO,
+            )
+
             self.dibujar_texto_con_scroll(
                 texto_visible,
                 x,
-                caja_y + DIALOGO_CAJA_MARGEN_TEXTO,
+                texto_y,
                 max_ancho,
                 DIALOGO_BLANCO,
-                DIALOGO_CHAT_RESPUESTA_MAX_LINEAS,
+                max_lineas_seguro,
                 escribiendo=escribiendo,
+                texto_completo=self.partida.dialogo_texto_ia,
             )
 
             if (
@@ -434,20 +533,25 @@ class DialogoVista:
                 )
                 self.pantalla.blit(
                     self.pequeno.render(afecto, True, DIALOGO_AMARILLO),
-                    (x, caja_y + DIALOGO_CHAT_AFECTACION_Y),
+                    (x, aviso_y),
                 )
 
         if self.partida.dialogo_error:
+            error_y = caja_y + DIALOGO_CHAT_ERROR_Y
+            max_lineas_error = max(
+                1, (aviso_y - error_y - 4) // DIALOGO_LINEA_ALTO
+            )
             self.dibujar_texto_multilinea(
                 self.partida.dialogo_error,
                 x,
-                caja_y + DIALOGO_CHAT_ERROR_Y,
+                error_y,
                 max_ancho,
                 DIALOGO_ROJO,
+                max_lineas=max_lineas_error,
             )
 
         texto_ayuda = (
-            "[RUEDA / ↑↓] Scroll  |  [ENTER] Enviar  |  [TAB] Ir al combate"
+            "[RUEDA / ARRIBA-ABAJO] Scroll  |  [ENTER] Enviar  |  [TAB] Ir al combate"
             if getattr(self.partida, "dialogo_scroll_max", 0) > 0
             else "[ENTER] Enviar  |  [TAB] Ir al combate"
         )
@@ -458,18 +562,24 @@ class DialogoVista:
             - aviso.get_width()
             - DIALOGO_AVISO_MARGEN_DERECHO
         )
-        self.pantalla.blit(
-            aviso, (aviso_x, caja_y + DIALOGO_CAJA_ALTO - DIALOGO_AVISO_INFERIOR)
-        )
+        self.pantalla.blit(aviso, (aviso_x, aviso_y))
 
-        input_y = caja_y + DIALOGO_CAJA_ALTO - DIALOGO_INPUT_Y_OFFSET
-        input_rect = (
-            x,
-            input_y,
-            caja_ancho - DIALOGO_INPUT_MARGEN * 2,
-            DIALOGO_INPUT_ALTO,
+        input_ancho = caja_ancho - DIALOGO_INPUT_MARGEN * 2
+        input_rect = pygame.Rect(x, input_y, input_ancho, DIALOGO_INPUT_ALTO)
+
+        # Fondo semitransparente para la barra donde escribe el jugador
+        superficie_input = pygame.Surface(
+            (input_ancho, DIALOGO_INPUT_ALTO), pygame.SRCALPHA
         )
-        pygame.draw.rect(self.pantalla, DIALOGO_FONDO_INPUT, input_rect)
+        superficie_input.fill(
+            (
+                DIALOGO_FONDO_INPUT[0],
+                DIALOGO_FONDO_INPUT[1],
+                DIALOGO_FONDO_INPUT[2],
+                ALPHA_INPUT_INFERIOR,
+            )
+        )
+        self.pantalla.blit(superficie_input, (x, input_y))
         pygame.draw.rect(
             self.pantalla, DIALOGO_AMARILLO, input_rect, DIALOGO_INPUT_BORDE
         )
@@ -480,11 +590,25 @@ class DialogoVista:
             ) % DIALOGO_CURSOR_ESTADOS == 0
             else ""
         )
-        entrada = self.texto.render(
-            f"Tú > {self.partida.dialogo_input}{cursor}",
-            True,
-            DIALOGO_AMARILLO,
+
+        texto_input = f"Tú > {self.partida.dialogo_input}{cursor}"
+        ancho_disponible_input = input_ancho - DIALOGO_INPUT_TEXTO_MARGEN * 2
+        while (
+            len(texto_input) > 5
+            and self.texto.size(texto_input)[0] > ancho_disponible_input
+        ):
+            texto_input = f"Tú > ...{texto_input[6:]}"
+
+        clip_anterior = self.pantalla.get_clip()
+        self.pantalla.set_clip(
+            pygame.Rect(
+                x + DIALOGO_INPUT_TEXTO_MARGEN,
+                input_y,
+                ancho_disponible_input,
+                DIALOGO_INPUT_ALTO,
+            )
         )
+        entrada = self.texto.render(texto_input, True, DIALOGO_AMARILLO)
         self.pantalla.blit(
             entrada,
             (
@@ -492,6 +616,7 @@ class DialogoVista:
                 input_y + DIALOGO_INPUT_TEXTO_Y,
             ),
         )
+        self.pantalla.set_clip(clip_anterior)
 
     def _dibujar_conclusion(self, caja_y, caja_ancho):
         color = (
@@ -499,12 +624,17 @@ class DialogoVista:
             if self.partida.dialogo_resultado == "victoria"
             else DIALOGO_ROJO
         )
+        texto_y = caja_y + DIALOGO_CAJA_MARGEN_TEXTO
+        limite_y = caja_y + DIALOGO_CAJA_ALTO - DIALOGO_CAJA_AVISO_Y - 8
+        max_lineas = max(1, (limite_y - texto_y) // DIALOGO_LINEA_ALTO)
+
         self.dibujar_texto_multilinea(
             self.partida.dialogo_texto_ia,
             DIALOGO_CAJA_X + DIALOGO_INPUT_MARGEN,
-            caja_y + DIALOGO_CAJA_MARGEN_TEXTO,
+            texto_y,
             caja_ancho - DIALOGO_INPUT_MARGEN * 2,
             color,
+            max_lineas=max_lineas,
         )
         aviso = self.pequeno.render(
             "Presiona [ENTER] para continuar", True, DIALOGO_BLANCO
@@ -544,9 +674,12 @@ class DialogoVista:
         progreso = min(
             self.partida.dialogo_carga, DIALOGO_ESTADISTICA_MAXIMA
         )
-        relleno_ancho = int(
-            (progreso / DIALOGO_ESTADISTICA_MAXIMA)
-            * (barra_ancho - DIALOGO_CARGA_RELLENO_MARGEN * 2)
+        relleno_ancho = max(
+            0,
+            int(
+                (progreso / DIALOGO_ESTADISTICA_MAXIMA)
+                * (barra_ancho - DIALOGO_CARGA_RELLENO_MARGEN * 2)
+            ),
         )
         pygame.draw.rect(
             self.pantalla,

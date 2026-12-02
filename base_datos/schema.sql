@@ -158,6 +158,9 @@ VALUES
     ('leche', 'Leche', 2, 1, 0),
     ('pay_manzana', 'Pay de manzana', NULL, 0, 1);
 
+UPDATE articulos SET consumible = 1
+WHERE codigo IN ('manzana', 'leche');
+
 INSERT OR IGNORE INTO recetas (codigo, nombre, producto_id)
 SELECT 'pay_manzana', 'Pay de manzana', id
 FROM articulos WHERE codigo = 'pay_manzana';

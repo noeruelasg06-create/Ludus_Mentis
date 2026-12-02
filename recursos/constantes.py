@@ -45,7 +45,7 @@ COMBATE_CONTROLES_HUD = (
     "Arriba/C: Saltar (presiona dos veces para doble salto)",
     "Q: Ataque ligero | R: Ataque fuerte",
     "W: Especial | P: Bloquear | S: Agacharse | E: Parry",
-    "ESC: Pausa | Espacio: Menu principal | 1-4: Dificultad",
+    "ESC: Pausa | F3: Menu principal | 1-4: Dificultad",
 )
 FONDOS_PRINCIPAL = {
     "bano": "assets/fondos/fondo_principal_bano.png",
@@ -59,8 +59,8 @@ ROJO = 255,255,255
 AZUL = 0,0,255
 
 GRAVEDAD = .80
-SALTO_ALTURA = 14
-SALTO_DOBLE_ALTURA = 11
+SALTO_ALTURA = 15
+SALTO_DOBLE_ALTURA = 14
 COMBATE_VELOCIDAD = 7.5
 COMBATE_VELOCIDAD_AIRE = 2
 COMBATE_FRENO_AIRE = 0.8

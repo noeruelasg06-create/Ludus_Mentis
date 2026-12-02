@@ -13,10 +13,15 @@ class PrincipalVista:
         self.frames = recursos.animaciones["idle_mascota"]
         self.frame = 0
         self.contador = 0
-        self.mascota_rect = self.frames[0].get_rect(topleft=(300, 250))
-        self.cuerpo_mascota_rect = self.frames[0].get_bounding_rect().move(
-            self.mascota_rect.topleft
+
+        # Centra horizontalmente y apoya al personaje sobre el suelo/alfombra
+        bounding = self.frames[0].get_bounding_rect()
+        offset_x = bounding.centerx - self.frames[0].get_width() // 2
+        offset_y = bounding.centery - self.frames[0].get_height() // 2
+        self.mascota_rect = self.frames[0].get_rect(
+            center=(ANCHO // 2 - offset_x, int(ALTO * 0.66) - offset_y)
         )
+        self.cuerpo_mascota_rect = bounding.move(self.mascota_rect.topleft)
 
         self.fuente_boton = pygame.font.Font(None, 26)
         self.fuente_dinero = pygame.font.Font(None, 26)
@@ -25,6 +30,8 @@ class PrincipalVista:
         self.fuente_modal_detalle = pygame.font.Font(None, 20)
         self.modal = None
         self.mensaje_modal = ""
+        self.mensaje_accion = ""
+        self.mensaje_accion_tiempo = 0
         self.rect_modal = pygame.Rect(35, 90, ANCHO - 70, 420)
         self.btn_cerrar_modal = pygame.Rect(
             self.rect_modal.right - 52, self.rect_modal.y + 12, 38, 38
@@ -64,6 +71,37 @@ class PrincipalVista:
         }
         self.herramienta_arrastrada = None
         self.ducha_activa = False
+        self.fundido_negro_activo = False
+        self.fundido_negro_tiempo = 0
+
+    def iniciar_fundido_negro(self):
+        self.fundido_negro_activo = True
+        self.fundido_negro_tiempo = 0
+
+    def actualizar_fundido_negro(self):
+        if not self.fundido_negro_activo:
+            return
+
+        self.fundido_negro_tiempo += 1
+        if self.fundido_negro_tiempo >= 150:
+            self.fundido_negro_activo = False
+            self.fundido_negro_tiempo = 0
+
+    def dibujar_fundido_negro(self):
+        if not self.fundido_negro_activo:
+            return
+
+        tiempo = self.fundido_negro_tiempo
+        if tiempo < 60:
+            alpha = round(255 * tiempo / 60)
+        elif tiempo < 90:
+            alpha = 255
+        else:
+            alpha = round(255 * (150 - tiempo) / 60)
+
+        velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        velo.fill((0, 0, 0, max(0, min(255, alpha))))
+        self.pantalla.blit(velo, (0, 0))
 
     def _crear_rectangulos_tienda(self):
         ancho_tarjeta = 165
@@ -196,11 +234,15 @@ class PrincipalVista:
         self.modal = None
         self.mensaje_modal = ""
 
+    def mostrar_mensaje(self, mensaje, duracion=180):
+        self.mensaje_accion = mensaje
+        self.mensaje_accion_tiempo = duracion
+
     def rectangulos_comida(self):
         disponibles = (
             item
             for item, cantidad in self.partida.inventario.items()
-            if cantidad > 0
+            if cantidad > 0 and item in self.partida.ITEMS_CONSUMIBLES
         )
         return {
             item: pygame.Rect(
@@ -246,9 +288,9 @@ class PrincipalVista:
             self.mascota_rect.x + int(posicion[0] * self.mascota_rect.width),
             self.mascota_rect.y + int(posicion[1] * self.mascota_rect.height),
         )
-        return pygame.Rect(0, 0, 28, 28).move(
-            centro[0] - 14,
-            centro[1] - 14,
+        return pygame.Rect(0, 0, 56, 56).move(
+            centro[0] - 28,
+            centro[1] - 28,
         )
 
     def _dibujar_herramienta(self, nombre):
@@ -319,6 +361,23 @@ class PrincipalVista:
                     )
                 ),
             )
+
+    def _dibujar_mensaje_accion(self):
+        if not self.mensaje_accion or self.mensaje_accion_tiempo <= 0:
+            return
+
+        texto = self.fuente_modal_item.render(
+            self.mensaje_accion,
+            True,
+            (255, 255, 255),
+        )
+        panel = pygame.Rect(0, 0, texto.get_width() + 32, 46)
+        panel.center = (ANCHO // 2, 135)
+        velo = pygame.Surface(panel.size, pygame.SRCALPHA)
+        velo.fill((35, 35, 40, 225))
+        self.pantalla.blit(velo, panel)
+        pygame.draw.rect(self.pantalla, (220, 220, 220), panel, 2, border_radius=6)
+        self.pantalla.blit(texto, texto.get_rect(center=panel.center))
 
     def _dibujar_tienda(self):
         for item, rects in self.rectangulos_tienda.items():
@@ -437,6 +496,22 @@ class PrincipalVista:
             texto_dinero,
             texto_dinero.get_rect(center=fondo_dinero.center),
         )
+        texto_vida = self.fuente_dinero.render(
+            f"Vida: {self.partida.vida}%", True, (255, 255, 255)
+        )
+        fondo_vida = pygame.Rect(
+            fondo_dinero.right + 8,
+            fondo_dinero.y,
+            texto_vida.get_width() + 18,
+            fondo_dinero.height,
+        )
+        pygame.draw.rect(
+            self.pantalla, (35, 35, 40), fondo_vida, border_radius=6
+        )
+        self.pantalla.blit(
+            texto_vida,
+            texto_vida.get_rect(center=fondo_vida.center),
+        )
         self._dibujar_boton(self.btn_menu, "MENÚ", self.btn_menu.collidepoint(pos_mouse))
         self._dibujar_boton(self.btn_salir, "SALIR", self.btn_salir.collidepoint(pos_mouse))
         nombres_habitacion = {
@@ -459,6 +534,9 @@ class PrincipalVista:
         if self.modal:
             self._dibujar_modal()
 
+        self._dibujar_mensaje_accion()
+        self.dibujar_fundido_negro()
+
     def actualizar(self):
 
         self.contador += 1
@@ -472,3 +550,9 @@ class PrincipalVista:
             if self.frame >= len(self.frames):
 
                 self.frame = 0
+
+        self.actualizar_fundido_negro()
+        if self.mensaje_accion_tiempo > 0:
+            self.mensaje_accion_tiempo -= 1
+            if self.mensaje_accion_tiempo == 0:
+                self.mensaje_accion = ""

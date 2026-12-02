@@ -77,9 +77,9 @@ class GestorRecursos:
         }
 
         self.items = {
-            "suciedad": self.cargar_item(("item_suciedad.png",), (28, 28)),
+            "suciedad": self.cargar_item(("item_suciedad.png",), (56, 56)),
             "burbujas": self.cargar_item(
-                ("item_burbujas.png", "burbujas.png"), (28, 28)
+                ("item_burbujas.png", "burbujas.png"), (56, 56)
             ),
             "jabon": self.cargar_item(("item_jabon.png",), (76, 76)),
             "ducha_0": self.cargar_item(("item_ducha_0.png",), (76, 76)),

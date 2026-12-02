@@ -1,9 +1,44 @@
 import unittest
+import pygame
 
+from controlador.principal_controller import PrincipalController
 from modelo.mascota import Mascota
+from modelo.partida import Partida
 
 
 class MascotaTests(unittest.TestCase):
+    def test_descansar_inicia_fundido_y_sonido_de_victoria(self):
+        partida = Partida()
+        partida.habitacion = "habitacion"
+        partida.vida = 50
+
+        class VistaFalsa:
+            def __init__(self):
+                self.fundido_iniciado = False
+                self.btn_acciones = {
+                    "Descansar": pygame.Rect(10, 10, 100, 40),
+                }
+
+            def iniciar_fundido_negro(self):
+                self.fundido_iniciado = True
+
+        class RecursosFalsos:
+            def __init__(self):
+                self.efecto = None
+
+            def reproducir_efecto(self, nombre):
+                self.efecto = nombre
+
+        vista = VistaFalsa()
+        recursos = RecursosFalsos()
+        controlador = PrincipalController(partida, vista, recursos)
+
+        controlador._procesar_accion(pygame.Rect(10, 10, 100, 40).center)
+
+        self.assertTrue(vista.fundido_iniciado)
+        self.assertEqual(recursos.efecto, "victoria")
+        self.assertEqual(partida.vida, 55)
+
     def test_suciedad_inicial_y_cantidad_de_manchas_por_rango(self):
         self.assertEqual(Mascota().dirtiness, 100)
 
