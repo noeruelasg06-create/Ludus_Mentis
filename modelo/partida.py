@@ -1,4 +1,21 @@
+from modelo.mascota import Mascota
+
+
 class Partida:
+    ITEMS = {
+        "harina": "Harina",
+        "huevo": "Huevo",
+        "manzana": "Manzana",
+        "leche": "Leche",
+        "pay_manzana": "Pay de manzana",
+    }
+    PRECIOS_TIENDA = {
+        "harina": 2,
+        "huevo": 2,
+        "manzana": 2,
+        "leche": 2,
+    }
+    INGREDIENTES_PAY = ("huevo", "leche", "manzana", "harina")
 
     def __init__(self):
 
@@ -6,22 +23,51 @@ class Partida:
 
         self.estado = "inicio"
         self.habitacion = "sala"
+        self.mascota = Mascota()
+        self._dinero = 100
+        self.inventario = {item: 0 for item in self.ITEMS}
 
     def iniciar(self):
 
         self.estado = "principal"
 
+    @property
+    def dinero(self):
+        return self._dinero
+
+    @dinero.setter
+    def dinero(self, cantidad):
+        self._dinero = max(0, min(999999, int(cantidad)))
+
+    def comprar_item(self, item):
+        if item not in self.PRECIOS_TIENDA:
+            raise ValueError("El artículo no está disponible en la tienda.")
+
+        precio = self.PRECIOS_TIENDA[item]
+        if self.dinero < precio:
+            return False
+
+        self.dinero -= precio
+        self.inventario[item] += 1
+        return True
+
+    def crear_pay_manzana(self):
+        if any(self.inventario[item] < 1 for item in self.INGREDIENTES_PAY):
+            return False
+
+        for item in self.INGREDIENTES_PAY:
+            self.inventario[item] -= 1
+        self.inventario["pay_manzana"] += 1
+        return True
+
+    def comer_item(self, item):
+        if item not in self.inventario:
+            raise ValueError("El artículo no existe en el inventario.")
+        if self.inventario[item] < 1:
+            return False
+
+        self.inventario[item] -= 1
+        return True
+
     def descansar(self):
         print("Acción pendiente: descansar.")
-
-    def comprar(self):
-        print("Acción pendiente: comprar.")
-
-    def comer(self):
-        print("Acción pendiente: comer.")
-
-    def cocinar(self):
-        print("Acción pendiente: cocinar.")
-
-    def duchar(self):
-        print("Acción pendiente: duchar.")

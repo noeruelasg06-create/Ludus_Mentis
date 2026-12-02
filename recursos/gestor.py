@@ -44,11 +44,22 @@ class GestorRecursos:
             for habitacion, ruta in FONDOS_PRINCIPAL.items()
         }
 
-        #aqui se pueden cargar otros recursos como imágenes, sonidos, etc. 
-
-
-
-
+        self.items = {
+            "suciedad": self.cargar_item(("item_suciedad.png",), (28, 28)),
+            "burbujas": self.cargar_item(
+                ("item_burbujas.png", "burbujas.png"), (28, 28)
+            ),
+            "jabon": self.cargar_item(("item_jabon.png",), (76, 76)),
+            "ducha_0": self.cargar_item(("item_ducha_0.png",), (76, 76)),
+            "ducha_1": self.cargar_item(("item_ducha_1.png",), (76, 76)),
+            "harina": self.cargar_item(("item_harina.png",), (72, 72)),
+            "huevo": self.cargar_item(("item_huevo.png",), (72, 72)),
+            "manzana": self.cargar_item(("item_manzana.png",), (72, 72)),
+            "leche": self.cargar_item(("item_leche.png",), (72, 72)),
+            "pay_manzana": self.cargar_item(
+                ("item_pie_manzana.png",), (84, 84)
+            ),
+        }
 
         # Animaciones
         self.animaciones = {
@@ -83,3 +94,37 @@ class GestorRecursos:
             frames.append(frame)
 
         return frames
+
+    def cargar_item(self, nombres, tamaño):
+        for nombre in nombres:
+            ruta = self.ruta / "assets" / "items" / nombre
+            if not ruta.is_file():
+                continue
+
+            imagen = pygame.image.load(str(ruta)).convert_alpha()
+            limites = imagen.get_bounding_rect()
+            if limites.width == 0 or limites.height == 0:
+                return None
+
+            imagen = imagen.subsurface(limites).copy()
+            escala = min(
+                tamaño[0] / imagen.get_width(),
+                tamaño[1] / imagen.get_height(),
+            )
+            dimensiones = (
+                max(1, int(imagen.get_width() * escala)),
+                max(1, int(imagen.get_height() * escala)),
+            )
+            imagen = pygame.transform.smoothscale(imagen, dimensiones)
+
+            lienzo = pygame.Surface(tamaño, pygame.SRCALPHA)
+            lienzo.blit(
+                imagen,
+                (
+                    (tamaño[0] - dimensiones[0]) // 2,
+                    (tamaño[1] - dimensiones[1]) // 2,
+                ),
+            )
+            return lienzo
+
+        return None
