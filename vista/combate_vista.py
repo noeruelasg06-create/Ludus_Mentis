@@ -4,6 +4,7 @@ from recursos.constantes import (
     ANCHO,
     ALTO,
     COMBATE_ANIMACION_FRAME_TICKS,
+    COMBATE_SUELO,
 )
 
 
@@ -27,6 +28,20 @@ class CombateVista:
         self._cache_escala = {}
         self.escala_luchador = {"player": 0.56, "enemy": 0.72}
         self._cache_luchador = {}
+        self.animaciones_efecto = {
+            "aviso_aereo": "aviso_aereo",
+            "orbe_empuje": "orbe_empuje",
+            "pulso": "pulso",
+            "impacto": "pulso",
+            "tajo": "tajo",
+        }
+        self.escala_efecto = {
+            "aviso_aereo": 0.48,
+            "orbe_empuje": 0.58,
+            "pulso": 0.52,
+            "impacto": 0.52,
+            "tajo": 0.43,
+        }
         def ancla_escalada(frames, escala):
             frame = frames[0]
             tamano = (
@@ -112,16 +127,6 @@ class CombateVista:
             fighter.y - ancla.bottom,
         )
         self.pantalla.blit(sprite_pequeno, posicion)
-        rect = sprite_pequeno.get_rect(topleft=posicion)
-
-        if getattr(fighter, "flash_timer", 0) > 0:
-            expansion = 4 + (10 - fighter.flash_timer) * 2
-            pygame.draw.ellipse(
-                self.pantalla,
-                (115, 255, 165),
-                rect.inflate(expansion, expansion),
-                3,
-            )
 
     def _frame_proyectil(self, nombre_animacion, indice, escala, mirar_izquierda):
         clave = (nombre_animacion, indice, escala, mirar_izquierda)
@@ -152,25 +157,34 @@ class CombateVista:
             if proyectil.get("tipo") == "aereo":
                 x, y = int(proyectil["x"]), int(proyectil["y"])
                 if proyectil.get("warning", 0) > 0:
-                    caja = pygame.Rect(x - 18, 82, 36, ALTO - 105)
-                    overlay = pygame.Surface(caja.size, pygame.SRCALPHA)
-                    progreso = proyectil["warning"] / 38
-                    overlay.fill((80, 255, 100, 16 + int(22 * (1 - progreso))))
-                    self.pantalla.blit(overlay, caja)
-                    pygame.draw.rect(self.pantalla, (100, 255, 120), caja, 2)
-                    pygame.draw.rect(
-                        self.pantalla,
-                        (130, 255, 100),
-                        (x - 26, ALTO - 88, 52, 18),
-                        2,
+                    frames = self.recursos.animaciones["aviso_aereo"]
+                    transcurrido = 38 - proyectil["warning"]
+                    indice = min(
+                        transcurrido * len(frames) // 38,
+                        len(frames) - 1,
+                    )
+                    sprite = self._frame_proyectil(
+                        "aviso_aereo",
+                        indice,
+                        self.escala_efecto["aviso_aereo"],
+                        False,
+                    )
+                    self.pantalla.blit(
+                        sprite,
+                        sprite.get_rect(center=(x, COMBATE_SUELO - 12)),
                     )
                 else:
-                    pygame.draw.polygon(
-                        self.pantalla,
-                        (100, 255, 110),
-                        [(x, y - 18), (x + 13, y), (x, y + 18), (x - 13, y)],
+                    contador = self._proyectil_frame.get(pid, 0) + 1
+                    self._proyectil_frame[pid] = contador
+                    frames = self.recursos.animaciones["pulso"]
+                    indice = (contador // 4) % len(frames)
+                    sprite = self._frame_proyectil(
+                        "pulso",
+                        indice,
+                        0.32,
+                        False,
                     )
-                    pygame.draw.rect(self.pantalla, (220, 255, 170), (x - 4, y - 9, 8, 18))
+                    self.pantalla.blit(sprite, sprite.get_rect(center=(x, y)))
                 continue
             nombre_animacion = proyectil.get("animacion", "flama_proyectil")
             escala = proyectil.get("escala", 0.5)
@@ -178,9 +192,9 @@ class CombateVista:
             self._proyectil_frame[pid] = contador
             frames = self.recursos.animaciones.get(nombre_animacion)
             if not frames:
-                # Reserva por si todavía no existe la animación cargada.
-                pygame.draw.circle(self.pantalla, (255, 210, 70), (int(proyectil["x"]), int(proyectil["y"])), 8)
-                continue
+                raise ValueError(
+                    f"No existe la animación '{nombre_animacion}' del proyectil."
+                )
             indice = (contador // 4) % len(frames)
             mirar_izquierda = proyectil.get("vx", 0) < 0
             sprite = self._frame_proyectil(nombre_animacion, indice, escala, mirar_izquierda)
@@ -194,52 +208,26 @@ class CombateVista:
 
     def dibujar_efectos(self):
         for efecto in self.controlador.efectos:
-            progreso = efecto["vida"] / efecto["duracion"]
-            x, y = int(efecto["x"]), int(efecto["y"])
-            color = efecto["color"]
-            if efecto["tipo"] == "aviso_aereo":
-                ancho = int(74 * (1 - progreso)) + 18
-                pygame.draw.rect(self.pantalla, color, (x - ancho // 2, y - 9, ancho, 18), 2)
-                continue
-
-            if efecto["tipo"] == "orbe_empuje":
-                radio = int(18 + 72 * (1 - progreso))
-                pygame.draw.circle(self.pantalla, color, (x, y), radio, 3)
-                pygame.draw.circle(
-                    self.pantalla,
-                    (215, 245, 255),
-                    (x, y),
-                    max(4, radio // 5),
-                )
-                continue
-
-            radio = max(3, int(25 * (1 - progreso)))
-            if efecto["tipo"] == "tajo":
-                pygame.draw.line(self.pantalla, color, (x - radio, y + radio), (x + radio, y - radio), 5)
-                pygame.draw.line(
-                    self.pantalla,
-                    (225, 255, 210),
-                    (x - radio // 2, y + radio),
-                    (x + radio, y),
-                    2,
-                )
-            elif efecto["tipo"] == "pulso":
-                pygame.draw.rect(self.pantalla, color, (x - radio, y - radio, radio * 2, radio * 2), 3)
-                pygame.draw.rect(
-                    self.pantalla,
-                    (220, 255, 210),
-                    (x - radio // 2, y - radio // 2, radio, radio),
-                    2,
-                )
-            else:
-                puntos = [
-                    (x, y - radio),
-                    (x + radio, y),
-                    (x, y + radio),
-                    (x - radio, y),
-                ]
-                pygame.draw.polygon(self.pantalla, color, puntos, 3)
-                pygame.draw.rect(self.pantalla, (225, 255, 190), (x - 4, y - 4, 8, 8))
+            nombre_animacion = self.animaciones_efecto.get(efecto["tipo"])
+            if nombre_animacion is None:
+                raise ValueError(f"El efecto '{efecto['tipo']}' no tiene sprite asignado.")
+            frames = self.recursos.animaciones[nombre_animacion]
+            duracion = max(1, efecto["duracion"])
+            transcurrido = duracion - efecto["vida"]
+            indice = min(
+                transcurrido * len(frames) // duracion,
+                len(frames) - 1,
+            )
+            sprite = self._frame_proyectil(
+                nombre_animacion,
+                indice,
+                self.escala_efecto[efecto["tipo"]],
+                False,
+            )
+            self.pantalla.blit(
+                sprite,
+                sprite.get_rect(center=(int(efecto["x"]), int(efecto["y"]))),
+            )
 
     def dibujar_barra(self, x, y, ancho, valor, maximo, color, etiqueta):
         pygame.draw.rect(self.pantalla, (35, 35, 35), (x, y, ancho, 18))

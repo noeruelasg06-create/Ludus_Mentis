@@ -83,47 +83,6 @@ JSON para la contestación, emoción y cambios de confianza/miedo. La personalid
 de cada adversario se guarda en la tabla `enemigos` de SQLite. El modelo y la
 dirección del servicio se configuran en `recursos/constantes.py`.
 
-## Base de datos SQLite
-
-Al iniciar, el juego crea o reutiliza la partida activa en
-`base_datos/ludus_mentis.db`. El esquema está en
-[`base_datos/schema.sql`](./base_datos/schema.sql) y define ocho tablas:
-jugadores, habitaciones, enemigos, partidas, estado por enemigo, conversaciones,
-mensajes y combates. Se usa el módulo `sqlite3` incluido con Python; no requiere
-servidor ni paquetes adicionales.
-
-Se conservan por enemigo y partida la confianza, el miedo, la emoción y los
-historiales de conversación. Los nombres, saludos y personalidades de los
-enemigos también se obtienen de SQLite, incluidos sus contextos para Ollama;
-no se mantienen copias en archivos de recursos. También se guardan la
-dificultad y el resultado de cada combate y la habitación actual. Al cerrar el
-juego, la partida queda marcada como terminada. Para elegir otra ubicación,
-define `LUDUS_SQLITE_PATH`;
-las rutas relativas se resuelven desde la raíz del proyecto. El archivo
-`.env.example` muestra la variable, pero Python no carga archivos `.env`
-automáticamente.
-
-## Audio
-
-La música está en `assets/audio/musica/`: `inicio.ogg` acompaña la intro,
-`principal_fondo.wav` el menú, las habitaciones y el diálogo, y `lucha.wav`
-el combate. Los efectos WAV se guardan en `assets/audio/efectos/`: botones,
-cancelar, iniciar, ataque, fuego y cristal (lanzamiento e impacto), salto,
-bloqueo, victoria y derrota. En combate, **A/D** y las flechas mueven al jugador
-y orientan su mirada según la dirección del movimiento. Los
-MP3 originales se conservan junto a los WAV convertidos. En **Ajustes**, usa
-**- / +** para
-reducir o aumentar el volumen en pasos de 10%; el control afecta música y
-efectos.
-
-El combate comienza en dificultad **normal**. Puedes cambiarla en cualquier
-momento con las teclas **1-4**. Los sonidos de ataque, salto, bloqueo, pausa y
-reanudación usan los WAV existentes en `assets/audio/efectos/`; los sonidos de
-ataque y bloqueo se reproducen al iniciar su acción, sin reiniciarse durante la
-misma animación.
-Si la entidad está contra un borde y recibe tres golpes, se teletransporta.
-Mantener la presión contra ella en el borde durante un segundo activa su orbe
-repulsora.
 
 ## Subir cambios a `beta`
 

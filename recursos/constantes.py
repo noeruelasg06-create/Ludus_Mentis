@@ -1,10 +1,10 @@
 ANCHO = 800
 ALTO = 600
 FPS = 60
-FONDO = "assets/fondo.png"
-FONDO_2 = "assets/fondo_2.png"
-FONDO_3 = "assets/fondo_3.png"
-FONDO_COMBATE = "assets/fondo_combate.png"
+FONDO = "assets/fondos/fondo.png"
+FONDO_2 = "assets/fondos/fondo_2.png"
+FONDO_3 = "assets/fondos/fondo_3.png"
+FONDO_COMBATE = "assets/fondos/fondo_combate.png"
 COMBATE_CONTROLES_HUD = (
     "A/D o flechas: Mover",
     "Arriba/C: Saltar (presiona dos veces para doble salto)",
@@ -13,10 +13,10 @@ COMBATE_CONTROLES_HUD = (
     "ESC: Pausa | Espacio: Menu principal | 1-4: Dificultad",
 )
 FONDOS_PRINCIPAL = {
-    "bano": "assets/fondo_principal_bano.png",
-    "cocina": "assets/fondo_principal_cocina.png",
-    "habitacion": "assets/fondo_principal_habitacion.png",
-    "sala": "assets/fondo_principal_sala.png",
+    "bano": "assets/fondos/fondo_principal_bano.png",
+    "cocina": "assets/fondos/fondo_principal_cocina.png",
+    "habitacion": "assets/fondos/fondo_principal_habitacion.png",
+    "sala": "assets/fondos/fondo_principal_sala.png",
 }
 
 NEGRO = 0,0,0

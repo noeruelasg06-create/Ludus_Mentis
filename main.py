@@ -22,6 +22,8 @@ from vista.combate_vista import CombateVista
 
 from controlador.combate_controller import CombateController
 from modelo.sqlite_repository import SQLiteRepository
+from vista.consultas_vista import ConsultasVista
+from controlador.consultas_controller import ConsultasController
 
 
 def main():
@@ -50,6 +52,12 @@ def main():
     # incio
     vista_inicio = InicioVista(pantalla, partida, recursos)
     controlador_inicio = InicioController(partida, vista_inicio, recursos)
+    vista_consultas = ConsultasVista(pantalla, persistencia)
+    controlador_consultas = ConsultasController(
+        partida,
+        vista_consultas,
+        persistencia,
+    )
 
     # juego
     # juego
@@ -73,6 +81,11 @@ def main():
 
         if partida.estado == "combate" and estado_anterior != "combate":
             controlador_combate.reiniciar_pelea()
+            controlador_combate.evitar_ataques_aereos = getattr(
+                partida,
+                "combate_evitar_aereo",
+                False,
+            )
             if persistencia:
                 enemigo_id = partida.dialogo_personaje_id or next(
                     personaje["codigo"] for personaje in personajes_dialogo
@@ -113,6 +126,10 @@ def main():
             controlador_combate.actualizar_movimiento()
             vista_combate.dibujar()
 
+        elif partida.estado == "consultas":
+            controlador_consultas.procesar_eventos(eventos)
+            vista_consultas.dibujar(controlador_consultas)
+
         if persistencia and partida.habitacion != habitacion_guardada:
             persistencia.actualizar_habitacion(partida.habitacion)
             habitacion_guardada = partida.habitacion
@@ -121,7 +138,7 @@ def main():
             estado_musical = (
                 "inicio" if vista_inicio.fase == "cargando" else "principal"
             )
-        elif partida.estado in ("principal", "dialogo"):
+        elif partida.estado in ("principal", "dialogo", "consultas"):
             estado_musical = "principal"
         elif partida.estado == "combate":
             estado_musical = "combate"

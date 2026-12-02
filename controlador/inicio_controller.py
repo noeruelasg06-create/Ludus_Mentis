@@ -79,3 +79,6 @@ class InicioController:
                     elif self.vista.btn_volver.collidepoint(pos):
                         self.reproducir_efecto("cancelar")
                         self.vista.fase = "menu"
+                    elif self.vista.btn_consultas.collidepoint(pos):
+                        self.reproducir_efecto("iniciar")
+                        self.partida.estado = "consultas"

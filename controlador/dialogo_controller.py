@@ -1,5 +1,6 @@
 import queue
 import threading
+import unicodedata
 
 import pygame
 
@@ -61,6 +62,7 @@ class DialogoController:
         self.partida.dialogo_carga = 0
         self.partida.dialogo_historial = []
         self.partida.dialogo_ultimo_msg = ""
+        self.partida.combate_evitar_aereo = False
 
     def procesar_eventos(self, eventos):
         for evento in eventos:
@@ -270,6 +272,11 @@ class DialogoController:
                 self.partida.dialogo_miedo + resultado["delta_miedo"]
             )
 
+        if self._insulta_ataques_aereos(self.partida.dialogo_ultimo_msg):
+            confianza_victoria = 100 - self.partida.dialogo_miedo
+            if confianza_victoria >= 60:
+                self.partida.combate_evitar_aereo = True
+
         if self.persistencia and self.conversacion_db_id is not None:
             self.persistencia.guardar_turno(
                 self.conversacion_db_id,
@@ -304,6 +311,34 @@ class DialogoController:
             DIALOGO_ESTADISTICA_MINIMA,
             min(DIALOGO_ESTADISTICA_MAXIMA, valor),
         )
+
+    @staticmethod
+    def _insulta_ataques_aereos(mensaje):
+        texto = unicodedata.normalize("NFD", mensaje.casefold())
+        texto = "".join(
+            caracter for caracter in texto
+            if unicodedata.category(caracter) != "Mn"
+        )
+        insulto = any(
+            palabra in texto
+            for palabra in ("cobarde", "cobardia", "miedoso", "cagon")
+        )
+        ataque_aereo = any(
+            frase in texto
+            for frase in (
+                "ataque aereo",
+                "ataques aereos",
+                "ataque desde el aire",
+                "ataques desde el aire",
+                "atacar desde el aire",
+                "ataques a distancia",
+            )
+        )
+        elogio = any(
+            frase in texto
+            for frase in ("no eres cobarde", "no eres un cobarde", "no te considero cobarde")
+        )
+        return insulto and ataque_aereo and not elogio
 
     def preparar_transicion(self, resultado):
         self.partida.dialogo_resultado = resultado

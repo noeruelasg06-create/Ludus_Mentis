@@ -44,8 +44,6 @@ class Fighter:
         # sin que resolver_combate lo trate también como golpe cuerpo a
         # cuerpo (el daño de ese ataque ya lo da el proyectil).
         self.sin_golpe_cuerpo = False
-        # NUEVO: contador simple para un "flash" visual al teletransportarse.
-        self.flash_timer = 0
         self.saltos_usados = 0
 
 
@@ -102,7 +100,7 @@ class CombateController:
     # bloqueo ocasional si te acercas a golpearla.
     ENTIDAD_CONFIG = {
         "easy":      {"cooldown_teleport": 180, "cooldown_ataque": 180, "cooldown_aereo": 420, "proyectiles": 1, "velocidad": 3, "daño_proyectil": 35, "prob_bloqueo": 0.05},
-        "normal":    {"cooldown_teleport": 75,  "cooldown_ataque": 60, "cooldown_aereo": 175, "proyectiles": 2, "velocidad": 6, "daño_proyectil": 90, "prob_bloqueo": 0.30},
+        "normal":    {"cooldown_teleport": 130, "cooldown_ataque": 120, "cooldown_aereo": 300, "proyectiles": 1, "velocidad": 4, "daño_proyectil": 50, "prob_bloqueo": 0.12},
         "hard":      {"cooldown_teleport": 55,  "cooldown_ataque": 42, "cooldown_aereo": 135, "proyectiles": 3, "velocidad": 7, "daño_proyectil": 120, "prob_bloqueo": 0.50},
         "very_hard": {"cooldown_teleport": 40,  "cooldown_ataque": 28, "cooldown_aereo": 105, "proyectiles": 4, "velocidad": 8, "daño_proyectil": 150, "prob_bloqueo": 0.70},
     }
@@ -123,10 +121,12 @@ class CombateController:
         self.enemy = Fighter(595, suelo, -1)
         self.players = (self.player, self.enemy)
         self.difficulty = "normal"
+        self.evitar_ataques_aereos = False
 
         # NUEVO: temporizadores de la entidad (reemplazan ai_timer/ai_action).
         self._reiniciar_temporizadores_entidad()
         self.entidad_timer_bloqueo = 0
+        self.evitar_ataques_aereos = False
 
         self.projectiles = []
         self.efectos = []
@@ -436,8 +436,9 @@ class CombateController:
 
         if self.entidad_timer_aereo <= 0:
             self.entidad_timer_aereo = cfg["cooldown_aereo"]
-            self._lanzar_ataque_aereo(cfg)
-            return
+            if not self.evitar_ataques_aereos:
+                self._lanzar_ataque_aereo(cfg)
+                return
 
         if self.entidad_timer_ataque <= 0:
             self.entidad_timer_ataque = cfg["cooldown_ataque"]
@@ -465,7 +466,6 @@ class CombateController:
         entidad.vx = 0
         entidad.hitstun = 0
         self.enemy_edge_hits = 0
-        entidad.flash_timer = 10  # la vista puede usar esto para un destello breve
         self.agregar_efecto("pulso", entidad.x + 40, entidad.y - 65, (100, 255, 120), 22)
         self.cambiar_estado(entidad, "idle")
 
@@ -491,13 +491,6 @@ class CombateController:
                 "escala": 0.65,
             })
         self.reproducir_efecto("cristal_lanzado")
-        self.agregar_efecto(
-            "aviso_aereo",
-            centro,
-            self.player.suelo - 12,
-            (100, 255, 100),
-            38,
-        )
 
     def _lanzar_proyectiles_entidad(self, entidad, cfg):
         entidad.vx = 0
@@ -526,8 +519,6 @@ class CombateController:
 
     def actualizar_fisica(self):
         for fighter in self.players:
-            if fighter.flash_timer > 0:
-                fighter.flash_timer -= 1
             if fighter.hitstop > 0:
                 fighter.hitstop -= 1
                 continue
@@ -670,7 +661,7 @@ class CombateController:
 
                 defensor.health = max(0, defensor.health - damage)
                 self.agregar_efecto(
-                    "impacto",
+                    "tajo" if tipo == "HIT" else "pulso",
                     defensor.x + 40,
                     defensor.y - 65,
                     (100, 255, 100) if tipo == "PARRY" else (255, 220, 100),
