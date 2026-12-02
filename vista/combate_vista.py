@@ -9,6 +9,9 @@ from recursos.constantes import (
 
 
 class CombateVista:
+    SPECTRO_ATAQUE_Y = 314
+    SPECTRO_ATAQUE_ALTO = 152
+
     def __init__(self, pantalla, partida, recursos):
         self.pantalla = pantalla
         self.partida = partida
@@ -27,6 +30,10 @@ class CombateVista:
         self._proyectil_frame = {}
         self._cache_escala = {}
         self.escala_luchador = {"player": 0.56, "enemy": 0.72}
+        self.escala_enemigos = {
+            "centinela_alfa": 0.72,
+            "espectro_mental": 0.62,
+        }
         self._cache_luchador = {}
         self.animaciones_efecto = {
             "aviso_aereo": "aviso_aereo",
@@ -48,7 +55,12 @@ class CombateVista:
                 max(1, int(frame.get_width() * escala)),
                 max(1, int(frame.get_height() * escala)),
             )
-            return pygame.transform.scale(frame, tamano).get_bounding_rect()
+            frame_escalado = pygame.transform.scale(frame, tamano)
+            mascara = pygame.mask.from_surface(frame_escalado, 64)
+            return mascara.to_surface(
+                setcolor=(255, 255, 255, 255),
+                unsetcolor=(0, 0, 0, 0),
+            ).get_bounding_rect()
 
         self._anclas_luchador = {
             "player": {
@@ -62,10 +74,34 @@ class CombateVista:
                 recursos.animaciones["lancer_idle"],
                 self.escala_luchador["enemy"],
             ),
+            "spectro": ancla_escalada(
+                recursos.animaciones["spectro_idle"],
+                self.escala_enemigos["espectro_mental"],
+            ),
         }
+
+    def codigo_enemigo(self):
+        return getattr(self.partida, "dialogo_personaje_id", "") or "centinela_alfa"
+
+    def nombre_enemigo(self):
+        return {
+            "centinela_alfa": "Lancer",
+            "espectro_mental": "Spectro",
+        }.get(
+            self.codigo_enemigo(),
+            getattr(self.partida, "dialogo_enemigo", "") or "Enemigo",
+        )
 
     def obtener_animacion(self, fighter, clave):
         if clave == "enemy":
+            if self.codigo_enemigo() == "espectro_mental":
+                if fighter.state == "special":
+                    return "spectro_air_attack"
+                if fighter.state in ("jab", "strong"):
+                    return "spectro_attack"
+                if fighter.state == "run":
+                    return "spectro_run"
+                return "spectro_idle"
             if fighter.state in ("jab", "strong", "special"):
                 return "lancer_attack"
             if fighter.state == "block":
@@ -93,7 +129,23 @@ class CombateVista:
             self.contadores[clave] = 0
         self.contadores[clave] += 1
         frames = self.recursos.animaciones[animacion]
-        if self.contadores[clave] >= COMBATE_ANIMACION_FRAME_TICKS:
+        animacion_spectro_ataque = (
+            clave == "enemy"
+            and self.codigo_enemigo() == "espectro_mental"
+            and animacion in ("spectro_attack", "spectro_air_attack")
+        )
+        if animacion_spectro_ataque:
+            duracion = self.controlador.duracion_estado(fighter)
+            ticks_por_frame = max(
+                1,
+                (duracion - 1 + len(frames) - 1) // len(frames),
+            )
+            self.indices[clave] = min(
+                max(0, fighter.state_time - 1) // ticks_por_frame,
+                len(frames) - 1,
+            )
+            self.contadores[clave] = 0
+        elif self.contadores[clave] >= COMBATE_ANIMACION_FRAME_TICKS:
             self.contadores[clave] = 0
             siguiente = self.indices[clave] + 1
             if animacion.startswith("ataque_") or animacion.endswith("_attack"):
@@ -101,8 +153,31 @@ class CombateVista:
             else:
                 self.indices[clave] = siguiente % len(frames)
         sprite = frames[self.indices[clave]]
+        codigo_enemigo = self.codigo_enemigo()
+        ataque_spectro = (
+            clave == "enemy"
+            and codigo_enemigo == "espectro_mental"
+            and animacion in ("spectro_attack", "spectro_air_attack")
+        )
+        ataque_lateral_spectro = (
+            clave == "enemy"
+            and codigo_enemigo == "espectro_mental"
+            and animacion == "spectro_attack"
+        )
         mirar_izquierda = clave == "enemy" and fighter.facing < 0
-        escala = self.escala_luchador[clave]
+        if ataque_spectro and not ataque_lateral_spectro:
+            mirar_izquierda = clave == "enemy" and fighter.facing > 0
+        escala = (
+            self.escala_enemigos.get(codigo_enemigo, self.escala_luchador["enemy"])
+            if clave == "enemy"
+            else self.escala_luchador[clave]
+        )
+        recorte_ataque_spectro = animacion_spectro_ataque
+        if recorte_ataque_spectro:
+            alto_idle = self.recursos.animaciones["spectro_idle"][0].get_bounding_rect(
+                min_alpha=64
+            ).height
+            escala *= alto_idle / self.SPECTRO_ATAQUE_ALTO
         clave_frame = (animacion, self.indices[clave], mirar_izquierda, escala)
         sprite_pequeno = self._cache_luchador.get(clave_frame)
         if sprite_pequeno is None:
@@ -114,17 +189,34 @@ class CombateVista:
             if mirar_izquierda:
                 sprite_pequeno = pygame.transform.flip(sprite_pequeno, True, False)
             self._cache_luchador[clave_frame] = sprite_pequeno
+        if recorte_ataque_spectro:
+            inicio_vertical = round(self.SPECTRO_ATAQUE_Y * escala)
+            alto_visible = round(self.SPECTRO_ATAQUE_ALTO * escala)
+            sprite_pequeno = sprite_pequeno.subsurface(
+                (0, inicio_vertical, sprite_pequeno.get_width(), alto_visible)
+            ).copy()
         if clave == "player":
             lado = "derecha" if fighter.facing > 0 else "izquierda"
             ancla = self._anclas_luchador["player"][lado]
+            ancla_x = ancla.centerx
         else:
-            ancla = self._anclas_luchador["enemy"]
-        ancla_x = ancla.centerx
+            variante = "spectro" if codigo_enemigo == "espectro_mental" else "enemy"
+            ancla = self._anclas_luchador[variante]
+            if recorte_ataque_spectro:
+                limites_ataque = frames[0].get_bounding_rect(min_alpha=64)
+                ancla_x = round(limites_ataque.centerx * escala)
+            else:
+                ancla_x = ancla.centerx
         if mirar_izquierda:
             ancla_x = sprite_pequeno.get_width() - ancla_x
+        posicion_y = (
+            fighter.y - round(self.SPECTRO_ATAQUE_ALTO * escala)
+            if recorte_ataque_spectro
+            else fighter.y - ancla.bottom
+        )
         posicion = (
             round(fighter.x + 40 - ancla_x),
-            fighter.y - ancla.bottom,
+            posicion_y,
         )
         self.pantalla.blit(sprite_pequeno, posicion)
 
@@ -149,11 +241,48 @@ class CombateVista:
         self._cache_escala[clave] = original
         return original
 
+    def _escala_proyectil(self, proyectil, frames):
+        if proyectil.get("animacion") != "proyectil_violeta":
+            return proyectil.get("escala", 0.5)
+
+        es_jugador = proyectil["owner"] is self.controlador.player
+        if es_jugador:
+            animacion_idle = "idle_derecha_mascota"
+            escala_personaje = self.escala_luchador["player"]
+        else:
+            codigo = self.codigo_enemigo()
+            animacion_idle = (
+                "spectro_idle"
+                if codigo == "espectro_mental"
+                else "lancer_idle"
+            )
+            escala_personaje = self.escala_enemigos.get(
+                codigo,
+                self.escala_luchador["enemy"],
+            )
+
+        alto_personaje = (
+            self.recursos.animaciones[animacion_idle][0]
+            .get_bounding_rect(min_alpha=64)
+            .height
+            * escala_personaje
+        )
+        dimension_proyectil = max(
+            max(
+                frame.get_bounding_rect(min_alpha=64).width,
+                frame.get_bounding_rect(min_alpha=64).height,
+            )
+            for frame in frames
+        )
+        return alto_personaje / dimension_proyectil
+
     def dibujar_proyectiles(self):
         vivos = set()
         for proyectil in self.controlador.projectiles:
             pid = id(proyectil)
             vivos.add(pid)
+            if proyectil.get("delay", 0) > 0:
+                continue
             if proyectil.get("tipo") == "aereo":
                 x, y = int(proyectil["x"]), int(proyectil["y"])
                 if proyectil.get("warning", 0) > 0:
@@ -187,17 +316,19 @@ class CombateVista:
                     self.pantalla.blit(sprite, sprite.get_rect(center=(x, y)))
                 continue
             nombre_animacion = proyectil.get("animacion", "flama_proyectil")
-            escala = proyectil.get("escala", 0.5)
-            contador = self._proyectil_frame.get(pid, 0) + 1
-            self._proyectil_frame[pid] = contador
             frames = self.recursos.animaciones.get(nombre_animacion)
             if not frames:
                 raise ValueError(
                     f"No existe la animación '{nombre_animacion}' del proyectil."
                 )
+            escala = self._escala_proyectil(proyectil, frames)
+            contador = self._proyectil_frame.get(pid, 0) + 1
+            self._proyectil_frame[pid] = contador
             indice = (contador // 4) % len(frames)
             mirar_izquierda = proyectil.get("vx", 0) < 0
             sprite = self._frame_proyectil(nombre_animacion, indice, escala, mirar_izquierda)
+            if proyectil.get("vy", 0) > 0 and proyectil.get("vx", 0) == 0:
+                sprite = pygame.transform.rotate(sprite, -90)
             rect = sprite.get_rect(center=(int(proyectil["x"]), int(proyectil["y"])))
             self.pantalla.blit(sprite, rect)
 
@@ -246,7 +377,15 @@ class CombateVista:
             self.dibujar_efectos()
 
             self.dibujar_barra(40, 70, 280, self.controlador.player.health, 1000, (72, 190, 92), "JUGADOR")
-            self.dibujar_barra(480, 70, 280, self.controlador.enemy.health, 1000, (190, 72, 72), "ENTIDAD")
+            self.dibujar_barra(
+                480,
+                70,
+                280,
+                self.controlador.enemy.health,
+                1000,
+                (190, 72, 72),
+                self.nombre_enemigo().upper(),
+            )
 
             pygame.draw.rect(self.pantalla, (45, 45, 45), (40, 100, 280, 10))
             ancho_super = int(280 * self.controlador.player.super / 240)

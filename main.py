@@ -42,6 +42,10 @@ def main():
     partida = Partida()
     persistencia = SQLiteRepository.desde_entorno(partida.habitacion)
     personajes_dialogo = persistencia.listar_enemigos()
+    economia = persistencia.cargar_economia()
+    partida.dinero = economia["dinero"]
+    partida.inventario.update(economia["inventario"])
+    partida.controles = persistencia.cargar_controles()
     if persistencia:
         partida.habitacion = persistencia.habitacion_actual
     habitacion_guardada = partida.habitacion
@@ -51,7 +55,12 @@ def main():
     # aqui se crean los controladores y vistas para cada estado del juego
     # incio
     vista_inicio = InicioVista(pantalla, partida, recursos)
-    controlador_inicio = InicioController(partida, vista_inicio, recursos)
+    controlador_inicio = InicioController(
+        partida,
+        vista_inicio,
+        recursos,
+        persistencia,
+    )
     vista_consultas = ConsultasVista(pantalla, persistencia)
     controlador_consultas = ConsultasController(
         partida,
@@ -62,7 +71,12 @@ def main():
     # juego
     # juego
     vista_principal = PrincipalVista(pantalla, partida, recursos)
-    controlador_principal = PrincipalController(partida, vista_principal, recursos)
+    controlador_principal = PrincipalController(
+        partida,
+        vista_principal,
+        recursos,
+        persistencia,
+    )
 
     # dialogo
     controlador_dialogo = DialogoController(partida, recursos, persistencia)

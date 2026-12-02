@@ -1,11 +1,16 @@
+import sqlite3
+
 import pygame
+
+from recursos.constantes import CONTROLES_PREDETERMINADOS
 
 
 class InicioController:
-    def __init__(self, partida, vista=None, recursos=None):
+    def __init__(self, partida, vista=None, recursos=None, persistencia=None):
         self.partida = partida
         self.vista = vista
         self.recursos = recursos
+        self.persistencia = persistencia
 
     def reproducir_efecto(self, nombre):
         if self.recursos:
@@ -27,12 +32,62 @@ class InicioController:
         if self.vista.sonido_activo and self.vista.volumen > 0:
             self.reproducir_efecto("boton")
 
+    def _guardar_tecla(self, accion, tecla):
+        if tecla in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_TAB):
+            self.vista.mensaje_controles = "Esc, Enter y Tab están reservadas."
+            return
+        if self.persistencia:
+            try:
+                self.partida.controles = self.persistencia.guardar_control(
+                    accion,
+                    tecla,
+                )
+            except (ValueError, sqlite3.Error) as error:
+                self.vista.mensaje_controles = str(error)
+                return
+        else:
+            if any(
+                otra_accion != accion and otra_tecla == tecla
+                for otra_accion, otra_tecla in self.partida.controles.items()
+            ):
+                self.vista.mensaje_controles = (
+                    "Esa tecla ya está asignada a otra acción."
+                )
+                return
+            self.partida.controles[accion] = tecla
+        self.vista.control_en_espera = None
+        self.vista.mensaje_controles = "Tecla guardada."
+        self.reproducir_efecto("boton")
+
+    def _restablecer_controles(self):
+        try:
+            if self.persistencia:
+                self.partida.controles = self.persistencia.restablecer_controles()
+            else:
+                self.partida.controles = CONTROLES_PREDETERMINADOS.copy()
+        except sqlite3.Error as error:
+            self.vista.mensaje_controles = (
+                f"No se pudieron restaurar los controles: {error}"
+            )
+            return
+        self.vista.control_en_espera = None
+        self.vista.mensaje_controles = "Controles predeterminados restaurados."
+
     def procesar_eventos(self, eventos):
         for evento in eventos:
             if evento.type == pygame.QUIT:
                 self.partida.activa = False
 
             elif evento.type == pygame.KEYDOWN:
+                if self.vista and self.vista.fase == "controles":
+                    if self.vista.control_en_espera:
+                        self._guardar_tecla(
+                            self.vista.control_en_espera,
+                            evento.key,
+                        )
+                    elif evento.key == pygame.K_ESCAPE:
+                        self.vista.fase = "ajustes"
+                    continue
                 if (
                     evento.key == pygame.K_t
                     and self.vista
@@ -79,6 +134,24 @@ class InicioController:
                     elif self.vista.btn_volver.collidepoint(pos):
                         self.reproducir_efecto("cancelar")
                         self.vista.fase = "menu"
+                    elif self.vista.btn_controles.collidepoint(pos):
+                        self.reproducir_efecto("boton")
+                        self.vista.control_en_espera = None
+                        self.vista.mensaje_controles = ""
+                        self.vista.fase = "controles"
                     elif self.vista.btn_consultas.collidepoint(pos):
                         self.reproducir_efecto("iniciar")
                         self.partida.estado = "consultas"
+                elif self.vista.fase == "controles":
+                    for accion, rect in self.vista.rectangulos_controles.items():
+                        if rect.collidepoint(pos):
+                            self.vista.control_en_espera = accion
+                            self.vista.mensaje_controles = ""
+                            break
+                    else:
+                        if self.vista.btn_restablecer_controles.collidepoint(pos):
+                            self._restablecer_controles()
+                        elif self.vista.btn_volver_controles.collidepoint(pos):
+                            self.vista.control_en_espera = None
+                            self.vista.mensaje_controles = ""
+                            self.vista.fase = "ajustes"

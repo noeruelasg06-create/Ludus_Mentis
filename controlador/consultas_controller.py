@@ -28,37 +28,52 @@ class ConsultasController:
         self.actualizar_lista()
 
     def actualizar_lista(self):
-        self.filas = self.persistencia.consultar_tabla(
-            self.tabla,
-            self.LIMITE_PAGINA,
-            self.desplazamiento,
-        )
+        try:
+            self.filas = self.persistencia.consultar_tabla(
+                self.tabla,
+                self.LIMITE_PAGINA,
+                self.desplazamiento,
+            )
+        except (ValueError, sqlite3.Error) as error:
+            self.filas = []
+            self.error = f"No se pudieron cargar los registros: {error}"
+            return
         self.registro_seleccionado = None
         self.confirmar_eliminar = False
         self.error = ""
 
     def cambiar_tabla(self, tabla):
+        if tabla not in {fila["nombre"] for fila in self.tablas}:
+            self.error = "La sección seleccionada no está disponible."
+            return
         self.tabla = tabla
         self.desplazamiento = 0
         self.actualizar_lista()
 
     def _abrir_formulario(self, editar):
+        if self.tabla in self.persistencia.TABLAS_SOLO_LECTURA:
+            self.error = "Esta sección se puede consultar, pero no editar."
+            return
         if self.tabla == "enemigos" and not editar:
             self.error = "Selecciona un enemigo para editar su mentalidad."
             return
-        self.columnas = [
-            columna
-            for columna in self.persistencia.columnas_consulta(self.tabla)
-            if columna["editable"]
-        ]
-        self.opciones_campos = {}
-        for columna in self.columnas:
-            opciones = self.persistencia.opciones_consulta(
-                self.tabla,
-                columna["nombre"],
-            )
-            if opciones:
-                self.opciones_campos[columna["nombre"]] = opciones
+        try:
+            self.columnas = [
+                columna
+                for columna in self.persistencia.columnas_consulta(self.tabla)
+                if columna["editable"]
+            ]
+            self.opciones_campos = {}
+            for columna in self.columnas:
+                opciones = self.persistencia.opciones_consulta(
+                    self.tabla,
+                    columna["nombre"],
+                )
+                if opciones:
+                    self.opciones_campos[columna["nombre"]] = opciones
+        except (ValueError, sqlite3.Error) as error:
+            self.error = f"No se pudo preparar el formulario: {error}"
+            return
 
         if not editar:
             campos_sin_opciones = [
@@ -158,6 +173,9 @@ class ConsultasController:
         self.error = ""
 
     def _eliminar_seleccionado(self):
+        if self.tabla in self.persistencia.TABLAS_SOLO_LECTURA:
+            self.error = "Esta sección se puede consultar, pero no eliminar."
+            return
         if self.tabla == "enemigos":
             self.error = "Los enemigos no se pueden eliminar desde Consultas."
             return

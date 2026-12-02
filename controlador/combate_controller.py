@@ -10,6 +10,8 @@ from recursos.constantes import (
     COMBATE_ANIMACION_BLOQUEO_TICKS,
     COMBATE_SUELO,
     COMBATE_VELOCIDAD,
+    COMBATE_RECOMPENSA_VICTORIA,
+    CONTROLES_PREDETERMINADOS,
     GRAVEDAD,
     SALTO_ALTURA,
     SALTO_DOBLE_ALTURA,
@@ -48,6 +50,12 @@ class Fighter:
 
 
 class CombateController:
+    SPECTRO_DURACION_ATAQUE = 25
+    SPECTRO_DURACION_ATAQUE_AEREO = 36
+    SPECTRO_RETRASO_PROYECTIL = 17
+    SPECTRO_RETRASO_ATAQUE_AEREO = 22
+    SPECTRO_ALTURA_PROYECTIL = 41
+
     DATOS_ESTADOS_BASE = {
         "idle": {"dur": 8},
         "run": {"dur": 8},
@@ -107,6 +115,8 @@ class CombateController:
 
     def __init__(self, partida, recursos=None, persistencia=None):
         self.partida = partida
+        if not hasattr(self.partida, "controles"):
+            self.partida.controles = CONTROLES_PREDETERMINADOS.copy()
         self.recursos = recursos
         self.persistencia = persistencia
         ruta = Path(__file__).resolve().parent.parent / "modelo" / "guerrero.json"
@@ -148,6 +158,12 @@ class CombateController:
     def reproducir_efecto(self, nombre):
         if self.recursos:
             self.recursos.reproducir_efecto(nombre)
+
+    def _tecla(self, accion):
+        return self.partida.controles.get(
+            accion,
+            CONTROLES_PREDETERMINADOS[accion],
+        )
 
     def _reiniciar_temporizadores_entidad(self):
         config = self.ENTIDAD_CONFIG[self.difficulty]
@@ -248,10 +264,10 @@ class CombateController:
                 "life": 120,
                 "owner": fighter,
                 "hit": set(),
+                "hitbox": 24,
                 "impacto_audio": None,
                 # NUEVO: todos los proyectiles usan la misma animación.
-                "animacion": "flama_proyectil",
-                "escala": 0.6,
+                "animacion": "proyectil_violeta",
             })
         fighter.state = state
         fighter.state_time = 0
@@ -293,13 +309,19 @@ class CombateController:
                 moving = False
 
                 if not ocupado:
-                    if keys & {pygame.K_LEFT, pygame.K_a}:
+                    if keys & {
+                        self._tecla("mover_izquierda"),
+                        self._tecla("mover_izquierda_alt"),
+                    }:
                         self.player.vx = -COMBATE_VELOCIDAD
                         self.player.facing = -1
                         moving = True
                         if not aereo:
                             self.cambiar_estado(self.player, "run")
-                    elif keys & {pygame.K_RIGHT, pygame.K_d}:
+                    elif keys & {
+                        self._tecla("mover_derecha"),
+                        self._tecla("mover_derecha_alt"),
+                    }:
                         self.player.vx = COMBATE_VELOCIDAD
                         self.player.facing = 1
                         moving = True
@@ -310,30 +332,33 @@ class CombateController:
                         if self.player.state == "run":
                             self.cambiar_estado(self.player, "idle")
 
-                    if pygame.K_p in keys:
+                    if self._tecla("bloquear") in keys:
                         if self.cambiar_estado(self.player, "block"):
                             self.reproducir_efecto("bloqueo")
-                    elif pygame.K_s in keys:
+                    elif self._tecla("agacharse") in keys:
                         self.cambiar_estado(self.player, "crouch")
                     else:
                         if self.player.state == "block" or self.player.state == "crouch":
                             self.cambiar_estado(self.player, "idle")
-                    if pygame.K_e in self.pressed:
+                    if self._tecla("parry") in self.pressed:
                         if self.cambiar_estado(self.player, "parry"):
                             self.reproducir_efecto("bloqueo")
-                    if pygame.K_q in self.pressed:
+                    if self._tecla("ataque_ligero") in self.pressed:
                         self.player.vx = 0
                         if self.cambiar_estado(self.player, "jab"):
                             self.reproducir_efecto("ataque")
-                    elif pygame.K_r in self.pressed:
+                    elif self._tecla("ataque_fuerte") in self.pressed:
                         self.player.vx = 0
                         if self.cambiar_estado(self.player, "strong"):
                             self.reproducir_efecto("ataque")
-                    elif pygame.K_w in self.pressed:
+                    elif self._tecla("especial") in self.pressed:
                         self.player.vx = 0
                         if self.cambiar_estado(self.player, "special"):
                             self.reproducir_efecto("ataque")
-                    if pygame.K_UP in self.pressed or pygame.K_c in self.pressed:
+                    if self.pressed & {
+                        self._tecla("saltar"),
+                        self._tecla("saltar_alt"),
+                    }:
                         if self.player.saltos_usados < 2:
                             altura_salto = (
                                 SALTO_ALTURA
@@ -357,16 +382,24 @@ class CombateController:
         if self.player.health <= 0 or self.enemy.health <= 0:
             if self.fin_timer is None:
                 self.fin_timer = 150
-            self.held.clear()
-            if self.persistencia:
+                self.held.clear()
                 resultado = (
                     "victoria" if self.enemy.health <= 0 else "derrota"
                 )
-                self.persistencia.finalizar_combate(
-                    resultado,
-                    self.player.health,
-                    self.enemy.health,
-                )
+                if self.persistencia:
+                    recompensa = self.persistencia.finalizar_combate(
+                        resultado,
+                        self.player.health,
+                        self.enemy.health,
+                    )
+                else:
+                    recompensa = (
+                        COMBATE_RECOMPENSA_VICTORIA
+                        if resultado == "victoria"
+                        else 0
+                    )
+                if recompensa:
+                    self.partida.dinero += recompensa
 
         self.mascota_pocision_X = self.player.x
         self.mascota_pocision_Y = self.player.y
@@ -470,6 +503,28 @@ class CombateController:
         self.cambiar_estado(entidad, "idle")
 
     def _lanzar_ataque_aereo(self, cfg):
+        self.enemy.state = "special"
+        self.enemy.state_time = 0
+        self.enemy.attack_id = None
+        self.enemy.sin_golpe_cuerpo = True
+        if getattr(self.partida, "dialogo_personaje_id", "") == "espectro_mental":
+            self.projectiles.append({
+                "x": self.player.x + 40,
+                "y": 92,
+                "vx": 0,
+                "vy": 5,
+                "life": 120,
+                "delay": self.SPECTRO_RETRASO_ATAQUE_AEREO,
+                "owner": self.enemy,
+                "hit": set(),
+                "hitbox": 24,
+                "tipo": "espectro",
+                "impacto_audio": "fuego_impactado",
+                "animacion": "proyectil_violeta",
+            })
+            self.reproducir_efecto("fuego_lanzamiento")
+            return
+
         centro = self.player.x + 40
         cantidad = min(3, max(1, cfg["proyectiles"]))
         offsets = [0] if cantidad == 1 else (
@@ -487,8 +542,7 @@ class CombateController:
                 "hit": set(),
                 "tipo": "aereo",
                 "impacto_audio": "cristal_impactando",
-                "animacion": "flama_proyectil",
-                "escala": 0.65,
+                "animacion": "proyectil_violeta",
             })
         self.reproducir_efecto("cristal_lanzado")
 
@@ -500,21 +554,39 @@ class CombateController:
         # (si no, un lanzamiento de cerca golpearía DOS veces).
         self.cambiar_estado(entidad, "strong")
         entidad.sin_golpe_cuerpo = True
+        es_spectro = (
+            getattr(self.partida, "dialogo_personaje_id", "")
+            == "espectro_mental"
+        )
         self.reproducir_efecto("fuego_lanzamiento")
         separacion_vertical = 55
         for i in range(cfg["proyectiles"]):
             self.projectiles.append({
-                "x": entidad.x + (70 if entidad.facing > 0 else -30),
-                "y": entidad.y - 75 - i * separacion_vertical,
-                "vx": entidad.facing * cfg["velocidad"],
+                "x": entidad.x + (
+                    70 if entidad.facing > 0 else 10 if es_spectro else -30
+                ),
+                "y": entidad.y - (
+                    self.SPECTRO_ALTURA_PROYECTIL if es_spectro else 75
+                ) - i * separacion_vertical,
+                "vx": entidad.facing * (
+                    2.5 if es_spectro else cfg["velocidad"]
+                ),
                 "vy": 0,
-                "life": 160,
+                "life": 300 if es_spectro else 160,
+                **(
+                    {
+                        "delay": self.SPECTRO_RETRASO_PROYECTIL,
+                        "hitbox": 28,
+                    }
+                    if es_spectro
+                    else {}
+                ),
                 "owner": entidad,
                 "hit": set(),
-                "tipo": "fuego",
+                **({"hitbox": 12} if not es_spectro else {}),
+                "tipo": "espectro" if es_spectro else "fuego",
                 "impacto_audio": "fuego_impactado",
-                "animacion": "flama_proyectil",
-                "escala": 0.5,  # más pequeños, estilo plataformas
+                "animacion": "proyectil_violeta",
             })
 
     def actualizar_fisica(self):
@@ -540,11 +612,14 @@ class CombateController:
             if proyectil.get("warning", 0) > 0:
                 proyectil["warning"] -= 1
                 continue
+            if proyectil.get("delay", 0) > 0:
+                proyectil["delay"] -= 1
+                continue
             proyectil["x"] += proyectil["vx"]
             proyectil["y"] += proyectil.get("vy", 0)
             proyectil["life"] -= 1
             objetivo = self.enemy if proyectil["owner"] is self.player else self.player
-            tam = int(24 * proyectil.get("escala", 1.0))
+            tam = int(proyectil.get("hitbox", 24 * proyectil.get("escala", 1.0)))
             bola = pygame.Rect(0, 0, tam, tam)
             bola.center = (int(proyectil["x"]), int(proyectil["y"]))
             if bola.colliderect(self.fighter_rect(objetivo)):
@@ -704,12 +779,24 @@ class CombateController:
         empuja_hacia_derecha = (
             self.enemy.x >= ANCHO - 216
             and distancia > 0
-            and bool(keys & {pygame.K_RIGHT, pygame.K_d})
+            and bool(
+                keys
+                & {
+                    self._tecla("mover_derecha"),
+                    self._tecla("mover_derecha_alt"),
+                }
+            )
         )
         empuja_hacia_izquierda = (
             self.enemy.x <= 96
             and distancia < 0
-            and bool(keys & {pygame.K_LEFT, pygame.K_a})
+            and bool(
+                keys
+                & {
+                    self._tecla("mover_izquierda"),
+                    self._tecla("mover_izquierda_alt"),
+                }
+            )
         )
         intentando_empujar = (
             abs(distancia) <= 150
@@ -770,10 +857,23 @@ class CombateController:
             fighter.parrying = False
             return
         fighter.state_time += 1
-        dur = self.datos["states"].get(fighter.state, {"dur": 8})["dur"]
+        dur = self.duracion_estado(fighter)
         if fighter.state_time >= dur:
             if fighter.state not in ("idle", "run", "crouch", "block", "hitstun", "defeated"):
                 fighter.state_time = 0
                 fighter.state = "idle"
                 fighter.attack_id = None
                 fighter.sin_golpe_cuerpo = False
+
+    def duracion_estado(self, fighter):
+        duracion = self.datos["states"].get(fighter.state, {"dur": 8})["dur"]
+        if (
+            fighter is self.enemy
+            and getattr(self.partida, "dialogo_personaje_id", "")
+            == "espectro_mental"
+        ):
+            if fighter.state == "special":
+                return self.SPECTRO_DURACION_ATAQUE_AEREO
+            if fighter.state in ("jab", "strong"):
+                return self.SPECTRO_DURACION_ATAQUE
+        return duracion

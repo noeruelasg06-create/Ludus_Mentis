@@ -1,10 +1,45 @@
+import pygame
+
 ANCHO = 800
 ALTO = 600
 FPS = 60
+COMBATE_RECOMPENSA_VICTORIA = 25
+CONTROLES_PREDETERMINADOS = {
+    "mover_izquierda": pygame.K_LEFT,
+    "mover_izquierda_alt": pygame.K_a,
+    "mover_derecha": pygame.K_RIGHT,
+    "mover_derecha_alt": pygame.K_d,
+    "saltar": pygame.K_UP,
+    "saltar_alt": pygame.K_c,
+    "ataque_ligero": pygame.K_q,
+    "ataque_fuerte": pygame.K_r,
+    "especial": pygame.K_w,
+    "bloquear": pygame.K_p,
+    "agacharse": pygame.K_s,
+    "parry": pygame.K_e,
+}
+ETIQUETAS_CONTROLES = {
+    "mover_izquierda": "Mover a la izquierda",
+    "mover_izquierda_alt": "Mover izquierda (alternativa)",
+    "mover_derecha": "Mover a la derecha",
+    "mover_derecha_alt": "Mover derecha (alternativa)",
+    "saltar": "Saltar",
+    "saltar_alt": "Saltar (alternativa)",
+    "ataque_ligero": "Ataque ligero",
+    "ataque_fuerte": "Ataque fuerte",
+    "especial": "Ataque especial",
+    "bloquear": "Bloquear",
+    "agacharse": "Agacharse",
+    "parry": "Parry",
+}
 FONDO = "assets/fondos/fondo.png"
 FONDO_2 = "assets/fondos/fondo_2.png"
 FONDO_3 = "assets/fondos/fondo_3.png"
 FONDO_COMBATE = "assets/fondos/fondo_combate.png"
+FONDOS_ENEMIGOS = {
+    "centinela_alfa": "assets/fondos/fondo_lancer.jpeg",
+    "espectro_mental": "assets/fondos/fondo_spectro",
+}
 COMBATE_CONTROLES_HUD = (
     "A/D o flechas: Mover",
     "Arriba/C: Saltar (presiona dos veces para doble salto)",
@@ -63,6 +98,8 @@ DIALOGO_LINEA_ALTO = 28
 DIALOGO_CAJA_X = 60
 DIALOGO_CAJA_MARGEN_INFERIOR = 45
 DIALOGO_CAJA_ALTO = 195
+DIALOGO_SELECTOR_DESPLAZAMIENTO_Y = 25
+DIALOGO_SELECTOR_PANEL_ALPHA = 150
 DIALOGO_CAJA_ALPHA = 225
 DIALOGO_CAJA_BORDE = 3
 DIALOGO_CAJA_MARGEN_TEXTO = 30

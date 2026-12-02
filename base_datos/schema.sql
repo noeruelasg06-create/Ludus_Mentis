@@ -84,11 +84,122 @@ CREATE TABLE IF NOT EXISTS combates (
 );
 CREATE INDEX IF NOT EXISTS ix_combates_estado ON combates(estado_enemigo_id);
 
+CREATE TABLE IF NOT EXISTS articulos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,
+    nombre TEXT NOT NULL,
+    precio INTEGER CHECK (precio IS NULL OR precio >= 0),
+    vendible INTEGER NOT NULL DEFAULT 0 CHECK (vendible IN (0, 1)),
+    consumible INTEGER NOT NULL DEFAULT 0 CHECK (consumible IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS economia_partida (
+    partida_id INTEGER PRIMARY KEY REFERENCES partidas(id) ON DELETE CASCADE,
+    dinero INTEGER NOT NULL DEFAULT 100 CHECK (dinero BETWEEN 0 AND 999999)
+);
+
+CREATE TABLE IF NOT EXISTS inventario_partida (
+    partida_id INTEGER NOT NULL REFERENCES partidas(id) ON DELETE CASCADE,
+    articulo_id INTEGER NOT NULL REFERENCES articulos(id),
+    cantidad INTEGER NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+    PRIMARY KEY (partida_id, articulo_id)
+);
+
+CREATE TABLE IF NOT EXISTS recetas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,
+    nombre TEXT NOT NULL,
+    producto_id INTEGER NOT NULL UNIQUE REFERENCES articulos(id)
+);
+
+CREATE TABLE IF NOT EXISTS ingredientes_receta (
+    receta_id INTEGER NOT NULL REFERENCES recetas(id) ON DELETE CASCADE,
+    articulo_id INTEGER NOT NULL REFERENCES articulos(id),
+    cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+    PRIMARY KEY (receta_id, articulo_id)
+);
+
+CREATE TABLE IF NOT EXISTS movimientos_economia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partida_id INTEGER NOT NULL REFERENCES partidas(id) ON DELETE CASCADE,
+    combate_id INTEGER REFERENCES combates(id) ON DELETE SET NULL,
+    articulo_id INTEGER REFERENCES articulos(id),
+    tipo TEXT NOT NULL CHECK (
+        tipo IN ('compra', 'recompensa', 'elaboracion', 'consumo')
+    ),
+    cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+    cambio_dinero INTEGER NOT NULL DEFAULT 0,
+    detalle TEXT NOT NULL,
+    creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_movimientos_partida
+    ON movimientos_economia(partida_id, id);
+
+CREATE TABLE IF NOT EXISTS controles_partida (
+    partida_id INTEGER NOT NULL REFERENCES partidas(id) ON DELETE CASCADE,
+    accion TEXT NOT NULL,
+    tecla INTEGER NOT NULL,
+    PRIMARY KEY (partida_id, accion),
+    UNIQUE (partida_id, tecla)
+);
+
 INSERT OR IGNORE INTO habitaciones (codigo, nombre) VALUES
     ('sala', 'Sala'),
     ('cocina', 'Cocina'),
     ('bano', 'Baño'),
     ('habitacion', 'Habitación');
+
+INSERT OR IGNORE INTO articulos
+    (codigo, nombre, precio, vendible, consumible)
+VALUES
+    ('harina', 'Harina', 2, 1, 0),
+    ('huevo', 'Huevo', 2, 1, 0),
+    ('manzana', 'Manzana', 2, 1, 0),
+    ('leche', 'Leche', 2, 1, 0),
+    ('pay_manzana', 'Pay de manzana', NULL, 0, 1);
+
+INSERT OR IGNORE INTO recetas (codigo, nombre, producto_id)
+SELECT 'pay_manzana', 'Pay de manzana', id
+FROM articulos WHERE codigo = 'pay_manzana';
+
+INSERT OR IGNORE INTO ingredientes_receta (receta_id, articulo_id, cantidad)
+SELECT r.id, a.id, 1
+FROM recetas r
+CROSS JOIN articulos a
+WHERE r.codigo = 'pay_manzana'
+  AND a.codigo IN ('huevo', 'leche', 'manzana', 'harina');
+
+CREATE VIEW IF NOT EXISTS vista_tienda AS
+SELECT a.id, a.codigo, a.nombre, a.precio, a.vendible, a.consumible,
+       CASE WHEN r.id IS NULL THEN '' ELSE r.nombre END AS receta
+FROM articulos a
+LEFT JOIN recetas r ON r.producto_id = a.id;
+
+CREATE VIEW IF NOT EXISTS vista_inventario AS
+SELECT ROW_NUMBER() OVER (ORDER BY ip.partida_id, a.nombre) AS id,
+       ip.partida_id, a.nombre AS articulo, a.codigo, ip.cantidad
+FROM inventario_partida ip
+JOIN articulos a ON a.id = ip.articulo_id;
+
+CREATE VIEW IF NOT EXISTS vista_economia AS
+SELECT m.id, m.partida_id, m.combate_id, a.nombre AS articulo,
+       m.tipo, m.cantidad, m.cambio_dinero, m.detalle, m.creado_en
+FROM movimientos_economia m
+LEFT JOIN articulos a ON a.id = m.articulo_id;
+
+CREATE VIEW IF NOT EXISTS vista_recetas AS
+SELECT r.id, r.nombre AS receta, producto.nombre AS producto,
+       GROUP_CONCAT(ingrediente.nombre || ' x' || ir.cantidad, ', ') AS ingredientes
+FROM recetas r
+JOIN articulos producto ON producto.id = r.producto_id
+JOIN ingredientes_receta ir ON ir.receta_id = r.id
+JOIN articulos ingrediente ON ingrediente.id = ir.articulo_id
+GROUP BY r.id, r.nombre, producto.nombre;
+
+CREATE VIEW IF NOT EXISTS vista_controles AS
+SELECT ROW_NUMBER() OVER (ORDER BY cp.partida_id, cp.accion) AS id,
+       cp.partida_id, cp.accion, cp.tecla
+FROM controles_partida cp;
 
 INSERT INTO enemigos (codigo, nombre, personalidad, saludo) VALUES
     (

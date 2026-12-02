@@ -105,3 +105,25 @@ git pull origin beta
 En la pantalla principal, arrastra el jabón desde el lateral izquierdo sobre las manchas para aplicar espuma. Después, arrastra la ducha sobre la mascota para enjuagarla. La suciedad inicia en 100 en una partida nueva y no se muestra como indicador. El estado se conserva al cambiar de habitación durante la sesión; el proyecto todavía no cuenta con guardado de partidas.
 
 El lavado solo está disponible en Baño. En Sala, **Comprar** abre la tienda; en Cocina, **Cocinar** permite crear un pay de manzana con harina, huevo, leche y manzana, y **Comer** muestra los alimentos disponibles. El dinero y las cantidades del inventario se conservan durante la partida actual.
+
+En **Ajustes → Cambiar teclas** puedes reasignar los controles de movimiento,
+salto y combate, o restaurar los valores predeterminados. Las asignaciones,
+la tienda, el inventario, las recetas y los movimientos de dinero se guardan
+en SQLite vinculados a la partida. Cada victoria en combate agrega 25 monedas
+y registra el combate que generó la recompensa. Desde **Ajustes → Consultas
+SQLite** se pueden revisar las partidas, combates, artículos, inventario,
+recetas, movimientos y controles; esas secciones relacionadas son de solo
+lectura para evitar cambios accidentales.
+
+En el selector de adversario puedes elegir entre Lancer y Spectro. El fondo
+cambia con la flecha de selección y cada rival usa sus propias animaciones en
+combate. Las hojas nuevas de Spectro usan doce cuadros; se conserva el canal
+transparente del reposo y se elimina el fondo negro de los ataques. Si Spectro
+se mueve, se reutiliza el reposo porque no hay una hoja de carrera. Los ataques
+sincronizan el disparo con la pose y tanto Lancer como Spectro usan la hoja
+violeta nueva como proyectil; el ataque aéreo la orienta hacia abajo al caer
+sobre el jugador. El disparo lateral de Spectro aparece a media altura de su
+personaje. La escala del proyectil violeta se ajusta al tamaño visible del que
+lo lanza. Los ataques laterales usan la animación propia de cada rival y Spectro
+conserva su animación aérea separada; sus cuadros se recortan y normalizan para
+que el brillo no cambie el tamaño aparente del personaje.

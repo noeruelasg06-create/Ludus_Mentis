@@ -68,6 +68,8 @@ from recursos.constantes import (
     DIALOGO_LINEA_ALTO,
     DIALOGO_MORADO,
     DIALOGO_PANEL_ALPHA,
+    DIALOGO_SELECTOR_DESPLAZAMIENTO_Y,
+    DIALOGO_SELECTOR_PANEL_ALPHA,
     DIALOGO_BARRA_BORDE,
     DIALOGO_ROJO,
     DIALOGO_SELECTOR_OPCION_1_Y,
@@ -89,6 +91,7 @@ class DialogoVista:
         self.partida = partida
         self.personajes = personajes
         self.fondo = recursos.fondo_3
+        self.fondos_enemigos = getattr(recursos, "fondos_enemigos", {})
         self.titulo = pygame.font.Font(None, DIALOGO_FONT_TITULO)
         self.texto = pygame.font.Font(None, DIALOGO_FONT_TEXTO)
         self.pequeno = pygame.font.Font(None, DIALOGO_FONT_PEQUENO)
@@ -271,16 +274,33 @@ class DialogoVista:
         )
 
     def dibujar(self):
-        self.pantalla.blit(self.fondo, (0, 0))
         fase = getattr(self.partida, "dialogo_fase", "selector")
+        codigo_enemigo = getattr(self.partida, "dialogo_personaje_id", "")
+        if fase == "selector" and self.personajes:
+            indice = max(
+                0,
+                min(
+                    len(self.personajes) - 1,
+                    self.partida.dialogo_seleccion,
+                ),
+            )
+            codigo_enemigo = self.personajes[indice]["codigo"]
+        fondo = self.fondos_enemigos.get(codigo_enemigo, self.fondo)
+        self.pantalla.blit(fondo, (0, 0))
 
         if fase in ("chat", "conclusion"):
             self.dibujar_hud_emocional()
 
         caja_y = ALTO - DIALOGO_CAJA_MARGEN_INFERIOR - DIALOGO_CAJA_ALTO
+        if fase == "selector":
+            caja_y += DIALOGO_SELECTOR_DESPLAZAMIENTO_Y
         caja_ancho = ANCHO - DIALOGO_CAJA_X * 2
         caja = pygame.Surface((caja_ancho, DIALOGO_CAJA_ALTO))
-        caja.set_alpha(DIALOGO_CAJA_ALPHA)
+        caja.set_alpha(
+            DIALOGO_SELECTOR_PANEL_ALPHA
+            if fase == "selector"
+            else DIALOGO_CAJA_ALPHA
+        )
         caja.fill(NEGRO)
         self.pantalla.blit(caja, (DIALOGO_CAJA_X, caja_y))
         pygame.draw.rect(
@@ -314,7 +334,11 @@ class DialogoVista:
             seleccionado = indice == self.partida.dialogo_seleccion
             marcador = "> " if seleccionado else "  "
             rasgo = personaje["personalidad"].partition(".")[0]
-            etiqueta = f"{marcador}{personaje['nombre']} - {rasgo}"
+            nombre = {
+                "centinela_alfa": "Lancer",
+                "espectro_mental": "Spectro",
+            }.get(personaje["codigo"], personaje["nombre"])
+            etiqueta = f"{marcador}{nombre} - {rasgo}"
             color = DIALOGO_AMARILLO if seleccionado else colores[indice]
             texto = self.texto.render(etiqueta, True, color)
             self.pantalla.blit(

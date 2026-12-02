@@ -1,5 +1,7 @@
 import pygame
 
+from recursos.constantes import ETIQUETAS_CONTROLES
+
 class ConsultasVista:
     def __init__(self, pantalla, persistencia):
         self.pantalla = pantalla
@@ -42,7 +44,7 @@ class ConsultasVista:
         mouse = pygame.mouse.get_pos()
         self._texto("CONSULTAS A SQLITE", 28, 22, (120, 210, 255), self.fuente_titulo)
         self._texto(
-            "Administra partidas, conversaciones, mensajes y mentalidad de enemigos.",
+            "Consulta partida, combate, tienda, inventario, saldo, recetas y controles.",
             30,
             66,
             (195, 205, 215),
@@ -59,7 +61,7 @@ class ConsultasVista:
     def _dibujar_lista(self, controlador, mouse):
         self.rectangulos_tablas = {}
         for indice, tabla in enumerate(self.tablas):
-            rect = pygame.Rect(24, 130 + indice * 58, 158, 44)
+            rect = pygame.Rect(20, 118 + indice * 37, 164, 32)
             self.rectangulos_tablas[tabla["nombre"]] = rect
             activo = tabla["nombre"] == controlador.tabla
             self._boton(
@@ -104,24 +106,29 @@ class ConsultasVista:
                 fuente=self.fuente_pequena,
             )
 
+        solo_lectura = (
+            controlador.tabla in controlador.persistencia.TABLAS_SOLO_LECTURA
+        )
         solo_mentalidad = controlador.tabla == "enemigos"
         self._boton(
             self.btn_nuevo,
             "NUEVO",
             self.btn_nuevo.collidepoint(mouse),
-            not solo_mentalidad,
+            not solo_lectura and not solo_mentalidad,
         )
         self._boton(
             self.btn_editar,
             "EDITAR",
             self.btn_editar.collidepoint(mouse),
-            controlador.registro_seleccionado is not None,
+            controlador.registro_seleccionado is not None and not solo_lectura,
         )
         self._boton(
             self.btn_eliminar,
             "CONFIRMAR" if controlador.confirmar_eliminar else "ELIMINAR",
             self.btn_eliminar.collidepoint(mouse),
-            controlador.registro_seleccionado is not None and not solo_mentalidad,
+            controlador.registro_seleccionado is not None
+            and not solo_lectura
+            and not solo_mentalidad,
         )
         self._boton(
             self.btn_anterior,
@@ -139,6 +146,14 @@ class ConsultasVista:
         if controlador.error:
             color = (130, 255, 160) if controlador.error == "Cambios guardados." else (255, 150, 135)
             self._texto(controlador.error, 200, 520, color, self.fuente_pequena)
+        elif not controlador.filas:
+            self._texto(
+                "No hay registros en esta sección todavía.",
+                205,
+                520,
+                (170, 180, 190),
+                self.fuente_pequena,
+            )
         else:
             self._texto(
                 "Pulsa una fila para consultar todos sus campos.",
@@ -162,6 +177,10 @@ class ConsultasVista:
         for nombre, valor in registro.items():
             if nombre.startswith("_") or nombre.endswith("_id") or nombre == "id":
                 continue
+            if controlador.tabla == "controles" and nombre == "accion":
+                valor = ETIQUETAS_CONTROLES.get(valor, valor)
+            elif controlador.tabla == "controles" and nombre == "tecla":
+                valor = pygame.key.name(valor).upper()
             texto = f"{nombre}: {valor}"
             lineas.extend(self._ajustar_texto(texto, 90))
         alto_linea = 23
@@ -184,12 +203,16 @@ class ConsultasVista:
             (170, 180, 190),
             self.fuente_pequena,
         )
+        solo_lectura = (
+            controlador.tabla in controlador.persistencia.TABLAS_SOLO_LECTURA
+        )
         self._boton(
             self.btn_detalle_editar,
             "EDITAR",
             self.btn_detalle_editar.collidepoint(mouse),
+            controlador.registro_seleccionado is not None and not solo_lectura,
         )
-        if controlador.tabla != "enemigos":
+        if not solo_lectura and controlador.tabla != "enemigos":
             self._boton(
                 self.btn_detalle_eliminar,
                 "CONFIRMAR" if controlador.confirmar_eliminar else "ELIMINAR",

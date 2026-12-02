@@ -1,5 +1,10 @@
 import pygame
-from recursos.constantes import ANCHO, ALTO, NEGRO, ROJO
+from recursos.constantes import (
+    ANCHO,
+    ETIQUETAS_CONTROLES,
+    NEGRO,
+    ROJO,
+)
 
 
 class InicioVista:
@@ -11,6 +16,7 @@ class InicioVista:
         self.fuente_titulo = pygame.font.Font(None, 56)
         self.fuente_texto = pygame.font.Font(None, 36)
         self.fuente_boton = pygame.font.Font(None, 34)
+        self.fuente_control = pygame.font.Font(None, 22)
 
         # Estado interno de esta vista: "cargando", "menu", "ajustes"
         self.fase = "cargando"
@@ -30,8 +36,17 @@ class InicioVista:
         self.btn_toggle_sonido = pygame.Rect(x_centrado, 240, ancho_btn, alto_btn)
         self.btn_volumen_bajar = pygame.Rect(ANCHO // 2 - 105, 305, 48, 42)
         self.btn_volumen_subir = pygame.Rect(ANCHO // 2 + 57, 305, 48, 42)
-        self.btn_volver = pygame.Rect(x_centrado, 380, ancho_btn, alto_btn)
-        self.btn_consultas = pygame.Rect(x_centrado, 445, ancho_btn, alto_btn)
+        self.btn_controles = pygame.Rect(x_centrado, 370, ancho_btn, alto_btn)
+        self.btn_volver = pygame.Rect(x_centrado, 430, ancho_btn, alto_btn)
+        self.btn_consultas = pygame.Rect(x_centrado, 490, ancho_btn, alto_btn)
+        self.rectangulos_controles = {
+            accion: pygame.Rect(520, 145 + indice * 30, 220, 26)
+            for indice, accion in enumerate(self.partida.controles)
+        }
+        self.btn_restablecer_controles = pygame.Rect(255, 535, 170, 42)
+        self.btn_volver_controles = pygame.Rect(445, 535, 170, 42)
+        self.control_en_espera = None
+        self.mensaje_controles = ""
 
     def saltar_intro(self):
         if self.fase == "cargando":
@@ -109,10 +124,67 @@ class InicioVista:
                 "+",
                 self.btn_volumen_subir.collidepoint(pos_mouse),
             )
-            self._dibujar_boton(self.btn_volver, "VOLVER", self.btn_volver.collidepoint(pos_mouse))
+            self._dibujar_boton(            self.btn_controles,
+            "CAMBIAR TECLAS",
+            self.btn_controles.collidepoint(pos_mouse),
+            )
+            self._dibujar_boton(
+            self.btn_volver, "VOLVER", self.btn_volver.collidepoint(pos_mouse))
             self._dibujar_boton(
                 self.btn_consultas,
                 "CONSULTAS SQLITE",
                 self.btn_consultas.collidepoint(pos_mouse),
             )
-        
+        elif self.fase == "controles":
+            titulo = self.fuente_titulo.render("CONTROLES", True, NEGRO)
+            self.pantalla.blit(
+                titulo,
+                (ANCHO // 2 - titulo.get_width() // 2, 55),
+            )
+            instrucciones = self.fuente_control.render(
+                "Selecciona una acción y presiona la tecla nueva.",
+                True,
+                NEGRO,
+            )
+            self.pantalla.blit(
+                instrucciones,
+                instrucciones.get_rect(center=(ANCHO // 2, 112)),
+            )
+            for accion, rect in self.rectangulos_controles.items():
+                etiqueta = self.fuente_control.render(
+                    ETIQUETAS_CONTROLES[accion],
+                    True,
+                    NEGRO,
+                )
+                self.pantalla.blit(etiqueta, (60, rect.y + 4))
+                esperando = self.control_en_espera == accion
+                texto = (
+                    "PRESIONA UNA TECLA"
+                    if esperando
+                    else pygame.key.name(self.partida.controles[accion]).upper()
+                )
+                self._dibujar_boton(
+                    rect,
+                    texto,
+                    rect.collidepoint(pos_mouse) or esperando,
+                )
+            self._dibujar_boton(
+                self.btn_restablecer_controles,
+                "RESTAURAR",
+                self.btn_restablecer_controles.collidepoint(pos_mouse),
+            )
+            self._dibujar_boton(
+                self.btn_volver_controles,
+                "VOLVER",
+                self.btn_volver_controles.collidepoint(pos_mouse),
+            )
+            if self.mensaje_controles:
+                aviso = self.fuente_control.render(
+                    self.mensaje_controles,
+                    True,
+                    (150, 35, 35),
+                )
+                self.pantalla.blit(
+                    aviso,
+                    aviso.get_rect(center=(ANCHO // 2, 515)),
+                )

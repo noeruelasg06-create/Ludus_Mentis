@@ -9,6 +9,7 @@ from recursos.constantes import (
     FONDO_2,
     FONDO_3,
     FONDO_COMBATE,
+    FONDOS_ENEMIGOS,
     FONDOS_PRINCIPAL,
 )
 
@@ -61,6 +62,11 @@ class GestorRecursos:
         self.fondo_combate = fondo_combate.subsurface(
             (recorte_x, recorte_y, ANCHO, ALTO)
         ).copy()
+
+        self.fondos_enemigos = {
+            codigo: self.cargar_fondo_ajustado(ruta)
+            for codigo, ruta in FONDOS_ENEMIGOS.items()
+        }
 
         self.fondos_principal = {
             habitacion: pygame.transform.scale(
@@ -129,17 +135,56 @@ class GestorRecursos:
             "ataque_izquierda_mascota": self.cargar_frames("personajes/guerrero/Warrior_Attack1.png",4 ,2,True),
             "bloqueo_derecha_mascota": self.cargar_frames("personajes/guerrero/guerrero_defensa.png", 6,2),
             "bloqueo_izquierda_mascota": self.cargar_frames("personajes/guerrero/guerrero_defensa.png", 6,2,True),
-            "flama_proyectil": self.cargar_frames("efectos/flama_proyectil.png", 7,2),
+            "flama_proyectil": self.cargar_frames_con_fondo(
+                "efectos/flama_proyectil.png",
+                6,
+                (0, 0, 0),
+                25,
+            ),
             "lancer_idle": self.cargar_frames("personajes/lancer/Lancer_Idle.png", 12),
             "lancer_run": self.cargar_frames("personajes/lancer/Lancer_Run.png", 6),
             "lancer_attack": self.cargar_frames("personajes/lancer/Lancer_Right_Attack.png", 3),
             "lancer_defence": self.cargar_frames("personajes/lancer/Lancer_Right_Defence.png", 6),
+            "spectro_idle": self.cargar_frames(
+                "personajes/spectro/spectro_idle.png",
+                12,
+            ),
+            "spectro_attack": self.cargar_frames_con_fondo(
+                "personajes/spectro/spectro_ataque.png",
+                12,
+                (0, 0, 0),
+                25,
+            ),
+            "spectro_air_attack": self.cargar_frames_con_fondo(
+                "personajes/spectro/spectro_ataque_aereo.png",
+                12,
+                (0, 0, 0),
+                25,
+            ),
             "aviso_aereo": self.cargar_frames_efecto("efectos/aviso_aereo.png"),
             "orbe_empuje": self.cargar_frames_efecto("efectos/orbe_empuje.png"),
             "pulso": self.cargar_frames_efecto("efectos/pulso.png"),
             "tajo": self.cargar_frames_efecto("efectos/tajo.png"),
         }
+        self.animaciones["spectro_run"] = self.animaciones["spectro_idle"]
+        self.animaciones["proyectil_violeta"] = self.cargar_frames_efecto(
+            "efectos/Hoja de sprites_ proyectil de energía violeta.png",
+            12,
+        )
+        self.animaciones["spectro_orbe"] = self.animaciones["proyectil_violeta"]
         self.animaciones["idle_mascota"] = self.animaciones["idle_derecha_mascota"]
+
+    def cargar_fondo_ajustado(self, nombre):
+        fondo = pygame.image.load(str(self.ruta / nombre)).convert()
+        escala = max(ANCHO / fondo.get_width(), ALTO / fondo.get_height())
+        tamano = (
+            round(fondo.get_width() * escala),
+            round(fondo.get_height() * escala),
+        )
+        fondo = pygame.transform.scale(fondo, tamano)
+        recorte_x = (tamano[0] - ANCHO) // 2
+        recorte_y = (tamano[1] - ALTO) // 2
+        return fondo.subsurface((recorte_x, recorte_y, ANCHO, ALTO)).copy()
 
     def reproducir_efecto(self, nombre):
         self.efectos[nombre].play()
@@ -193,6 +238,37 @@ class GestorRecursos:
 
             frames.append(frame)
 
+        return frames
+
+    def cargar_frames_con_fondo(self, nombre, cantidad, color_fondo, umbral):
+        hoja = pygame.image.load(
+            str(self.ruta / "assets" / nombre)
+        ).convert()
+        frames = []
+        for indice in range(cantidad):
+            izquierda = round(indice * hoja.get_width() / cantidad)
+            derecha = round((indice + 1) * hoja.get_width() / cantidad)
+            rect = pygame.Rect(
+                izquierda,
+                0,
+                derecha - izquierda,
+                hoja.get_height(),
+            )
+            superficie = hoja.subsurface(rect)
+            mascara = pygame.mask.from_threshold(
+                superficie,
+                color_fondo,
+                (umbral, umbral, umbral),
+            )
+            mascara.invert()
+            alfa = mascara.to_surface(
+                setcolor=(255, 255, 255, 255),
+                unsetcolor=(255, 255, 255, 0),
+            )
+            frame = pygame.Surface(superficie.get_size(), pygame.SRCALPHA)
+            frame.blit(superficie, (0, 0))
+            frame.blit(alfa, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            frames.append(frame)
         return frames
 
     def cargar_frames_efecto(self, nombre, cantidad=4):

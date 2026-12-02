@@ -2,13 +2,31 @@ import os
 import sqlite3
 from pathlib import Path
 
+import pygame
+
+from recursos.constantes import (
+    COMBATE_RECOMPENSA_VICTORIA,
+    CONTROLES_PREDETERMINADOS,
+    ETIQUETAS_CONTROLES,
+)
+
 
 class SQLiteRepository:
+    RECOMPENSA_VICTORIA = COMBATE_RECOMPENSA_VICTORIA
+    TABLAS_SOLO_LECTURA = {
+        "combates",
+        "tienda",
+        "inventario",
+        "economia",
+        "recetas",
+        "controles",
+    }
     TABLAS_CONSULTABLES = {
         "partidas": (
             "Partidas",
             ("jugador_id", "habitacion_id", "estado"),
         ),
+        "combates": ("Combates", ()),
         "conversaciones": (
             "Conversaciones",
             ("estado_enemigo_id", "resultado", "turnos"),
@@ -28,6 +46,11 @@ class SQLiteRepository:
             "Mentalidad de enemigos",
             ("personalidad",),
         ),
+        "tienda": ("Tienda y artículos", ()),
+        "inventario": ("Inventario", ()),
+        "economia": ("Movimientos y recompensas", ()),
+        "recetas": ("Recetas", ()),
+        "controles": ("Teclas asignadas", ()),
     }
 
     OPCIONES_ENUM = {
@@ -103,6 +126,7 @@ class SQLiteRepository:
             )
             partida_existente = cursor.fetchone()
             if partida_existente:
+                self._inicializar_datos_partida(partida_existente[0])
                 self.conexion.commit()
                 return partida_existente[0], partida_existente[1]
             cursor.execute("SELECT id FROM habitaciones WHERE codigo = ?", (habitacion,))
@@ -114,9 +138,245 @@ class SQLiteRepository:
                 (jugador_id, fila_habitacion[0]),
             )
             partida_id = cursor.lastrowid
+            self._inicializar_datos_partida(partida_id)
             self.conexion.commit()
             return partida_id, habitacion
         except Exception:
+            self.conexion.rollback()
+            raise
+
+    def _inicializar_datos_partida(self, partida_id):
+        cursor = self.conexion.cursor()
+        cursor.execute(
+            "INSERT OR IGNORE INTO economia_partida (partida_id) VALUES (?)",
+            (partida_id,),
+        )
+        cursor.execute(
+            "INSERT OR IGNORE INTO inventario_partida (partida_id, articulo_id) "
+            "SELECT ?, id FROM articulos",
+            (partida_id,),
+        )
+        cursor.executemany(
+            "INSERT OR IGNORE INTO controles_partida "
+            "(partida_id, accion, tecla) VALUES (?, ?, ?)",
+            (
+                (partida_id, accion, tecla)
+                for accion, tecla in CONTROLES_PREDETERMINADOS.items()
+            ),
+        )
+
+    def cargar_economia(self):
+        cursor = self.conexion.execute(
+            "SELECT dinero FROM economia_partida WHERE partida_id = ?",
+            (self.partida_id,),
+        )
+        fila = cursor.fetchone()
+        if fila is None:
+            raise RuntimeError("No existe el saldo de la partida activa.")
+        inventario = {
+            codigo: 0
+            for codigo in ("harina", "huevo", "manzana", "leche", "pay_manzana")
+        }
+        cursor = self.conexion.execute(
+            "SELECT a.codigo, ip.cantidad FROM inventario_partida ip "
+            "JOIN articulos a ON a.id = ip.articulo_id "
+            "WHERE ip.partida_id = ?",
+            (self.partida_id,),
+        )
+        inventario.update(dict(cursor.fetchall()))
+        return {"dinero": fila[0], "inventario": inventario}
+
+    def cargar_controles(self):
+        cursor = self.conexion.execute(
+            "SELECT accion, tecla FROM controles_partida WHERE partida_id = ?",
+            (self.partida_id,),
+        )
+        controles = CONTROLES_PREDETERMINADOS.copy()
+        controles.update(dict(cursor.fetchall()))
+        return controles
+
+    def guardar_control(self, accion, tecla):
+        if accion not in CONTROLES_PREDETERMINADOS:
+            raise ValueError("La acción seleccionada no tiene una tecla configurable.")
+        if not isinstance(tecla, int) or tecla < 0:
+            raise ValueError("La tecla seleccionada no es válida.")
+        if tecla in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_TAB):
+            raise ValueError("Esc, Enter y Tab están reservadas para los menús.")
+        try:
+            self.conexion.execute(
+                "INSERT INTO controles_partida (partida_id, accion, tecla) "
+                "VALUES (?, ?, ?) ON CONFLICT(partida_id, accion) "
+                "DO UPDATE SET tecla = excluded.tecla",
+                (self.partida_id, accion, tecla),
+            )
+            self.conexion.commit()
+        except sqlite3.IntegrityError as error:
+            self.conexion.rollback()
+            raise ValueError("Esa tecla ya está asignada a otra acción.") from error
+        except sqlite3.Error:
+            self.conexion.rollback()
+            raise
+        return self.cargar_controles()
+
+    def restablecer_controles(self):
+        try:
+            cursor = self.conexion.cursor()
+            cursor.execute(
+                "DELETE FROM controles_partida WHERE partida_id = ?",
+                (self.partida_id,),
+            )
+            cursor.executemany(
+                "INSERT INTO controles_partida (partida_id, accion, tecla) "
+                "VALUES (?, ?, ?)",
+                (
+                    (self.partida_id, accion, tecla)
+                    for accion, tecla in CONTROLES_PREDETERMINADOS.items()
+                ),
+            )
+            self.conexion.commit()
+        except sqlite3.Error:
+            self.conexion.rollback()
+            raise
+        return self.cargar_controles()
+
+    def comprar_articulo(self, codigo):
+        try:
+            cursor = self.conexion.cursor()
+            cursor.execute(
+                "SELECT id, precio FROM articulos "
+                "WHERE codigo = ? AND vendible = 1",
+                (codigo,),
+            )
+            articulo = cursor.fetchone()
+            if articulo is None:
+                raise ValueError("El artículo no está disponible en la tienda.")
+            articulo_id, precio = articulo
+            cursor.execute(
+                "UPDATE economia_partida SET dinero = dinero - ? "
+                "WHERE partida_id = ? AND dinero >= ?",
+                (precio, self.partida_id, precio),
+            )
+            if cursor.rowcount == 0:
+                if cursor.execute(
+                    "SELECT 1 FROM economia_partida WHERE partida_id = ?",
+                    (self.partida_id,),
+                ).fetchone() is None:
+                    raise RuntimeError("No existe la economía de la partida activa.")
+                raise ValueError("No tienes suficiente dinero.")
+            cursor.execute(
+                "UPDATE inventario_partida SET cantidad = cantidad + 1 "
+                "WHERE partida_id = ? AND articulo_id = ?",
+                (self.partida_id, articulo_id),
+            )
+            if cursor.rowcount == 0:
+                raise RuntimeError("El inventario de la partida no está inicializado.")
+            cursor.execute(
+                "INSERT INTO movimientos_economia "
+                "(partida_id, articulo_id, tipo, cantidad, cambio_dinero, detalle) "
+                "VALUES (?, ?, 'compra', 1, ?, ?)",
+                (
+                    self.partida_id,
+                    articulo_id,
+                    -precio,
+                    f"Compra de {codigo}",
+                ),
+            )
+            self.conexion.commit()
+            return self.cargar_economia()
+        except (ValueError, RuntimeError):
+            self.conexion.rollback()
+            raise
+        except sqlite3.Error:
+            self.conexion.rollback()
+            raise
+
+    def cocinar_receta(self, codigo):
+        try:
+            cursor = self.conexion.cursor()
+            cursor.execute(
+                "SELECT id, producto_id FROM recetas WHERE codigo = ?",
+                (codigo,),
+            )
+            receta = cursor.fetchone()
+            if receta is None:
+                raise ValueError("La receta seleccionada no existe.")
+            receta_id, producto_id = receta
+            ingredientes = cursor.execute(
+                "SELECT articulo_id, cantidad FROM ingredientes_receta "
+                "WHERE receta_id = ?",
+                (receta_id,),
+            ).fetchall()
+            if not ingredientes:
+                raise RuntimeError("La receta no tiene ingredientes configurados.")
+            for articulo_id, cantidad in ingredientes:
+                cursor.execute(
+                    "SELECT cantidad FROM inventario_partida "
+                    "WHERE partida_id = ? AND articulo_id = ?",
+                    (self.partida_id, articulo_id),
+                )
+                fila = cursor.fetchone()
+                if fila is None or fila[0] < cantidad:
+                    self.conexion.rollback()
+                    return False, self.cargar_economia()
+            for articulo_id, cantidad in ingredientes:
+                cursor.execute(
+                    "UPDATE inventario_partida SET cantidad = cantidad - ? "
+                    "WHERE partida_id = ? AND articulo_id = ?",
+                    (cantidad, self.partida_id, articulo_id),
+                )
+            cursor.execute(
+                "UPDATE inventario_partida SET cantidad = cantidad + 1 "
+                "WHERE partida_id = ? AND articulo_id = ?",
+                (self.partida_id, producto_id),
+            )
+            if cursor.rowcount == 0:
+                raise RuntimeError("El inventario del producto no está inicializado.")
+            cursor.execute(
+                "INSERT INTO movimientos_economia "
+                "(partida_id, articulo_id, tipo, cantidad, detalle) "
+                "VALUES (?, ?, 'elaboracion', 1, ?)",
+                (self.partida_id, producto_id, f"Elaboración de {codigo}"),
+            )
+            self.conexion.commit()
+            return True, self.cargar_economia()
+        except (ValueError, RuntimeError):
+            self.conexion.rollback()
+            raise
+        except sqlite3.Error:
+            self.conexion.rollback()
+            raise
+
+    def consumir_articulo(self, codigo):
+        try:
+            cursor = self.conexion.cursor()
+            cursor.execute(
+                "SELECT id FROM articulos WHERE codigo = ? AND consumible = 1",
+                (codigo,),
+            )
+            articulo = cursor.fetchone()
+            if articulo is None:
+                raise ValueError("El artículo no se puede consumir.")
+            articulo_id = articulo[0]
+            cursor.execute(
+                "UPDATE inventario_partida SET cantidad = cantidad - 1 "
+                "WHERE partida_id = ? AND articulo_id = ? AND cantidad > 0",
+                (self.partida_id, articulo_id),
+            )
+            if cursor.rowcount == 0:
+                self.conexion.rollback()
+                return False, self.cargar_economia()
+            cursor.execute(
+                "INSERT INTO movimientos_economia "
+                "(partida_id, articulo_id, tipo, cantidad, detalle) "
+                "VALUES (?, ?, 'consumo', 1, ?)",
+                (self.partida_id, articulo_id, f"Consumo de {codigo}"),
+            )
+            self.conexion.commit()
+            return True, self.cargar_economia()
+        except ValueError:
+            self.conexion.rollback()
+            raise
+        except sqlite3.Error:
             self.conexion.rollback()
             raise
 
@@ -312,8 +572,9 @@ class SQLiteRepository:
 
     def finalizar_combate(self, resultado, salud_jugador, salud_enemigo):
         if self.combate_id is None:
-            return
+            return 0
         try:
+            combate_id = self.combate_id
             cursor = self.conexion.cursor()
             cursor.execute(
                 "UPDATE combates SET resultado = ?, salud_jugador = ?, "
@@ -323,11 +584,43 @@ class SQLiteRepository:
                     resultado,
                     max(0, salud_jugador),
                     max(0, salud_enemigo),
-                    self.combate_id,
+                    combate_id,
                 ),
             )
+            recompensa = 0
+            if cursor.rowcount and resultado == "victoria":
+                cursor.execute(
+                    "SELECT dinero FROM economia_partida WHERE partida_id = ?",
+                    (self.partida_id,),
+                )
+                saldo_anterior = cursor.fetchone()[0]
+                cursor.execute(
+                    "UPDATE economia_partida SET dinero = MIN(999999, dinero + ?) "
+                    "WHERE partida_id = ?",
+                    (self.RECOMPENSA_VICTORIA, self.partida_id),
+                )
+                cursor.execute(
+                    "SELECT dinero FROM economia_partida WHERE partida_id = ?",
+                    (self.partida_id,),
+                )
+                recompensa = cursor.fetchone()[0] - saldo_anterior
+                cursor.execute(
+                    "INSERT INTO movimientos_economia "
+                    "(partida_id, combate_id, tipo, cantidad, cambio_dinero, detalle) "
+                    "VALUES (?, ?, 'recompensa', 1, ?, ?)",
+                    (
+                        self.partida_id,
+                        combate_id,
+                        recompensa,
+                        f"Victoria en combate: +{recompensa} monedas",
+                    ),
+                )
             self.conexion.commit()
             self.combate_id = None
+            return recompensa
+        except ValueError:
+            self.conexion.rollback()
+            raise
         except Exception:
             self.conexion.rollback()
             raise
@@ -366,6 +659,12 @@ class SQLiteRepository:
                 "FROM partidas p JOIN jugadores j ON j.id = p.jugador_id "
                 "JOIN habitaciones h ON h.id = p.habitacion_id "
             ),
+            "combates": (
+                "SELECT c.*, ee.partida_id AS _partida, e.nombre AS _enemigo "
+                "FROM combates c "
+                "JOIN estado_enemigo ee ON ee.id = c.estado_enemigo_id "
+                "JOIN enemigos e ON e.id = ee.enemigo_id "
+            ),
             "conversaciones": (
                 "SELECT c.*, ee.partida_id AS _partida, e.nombre AS _enemigo "
                 "FROM conversaciones c "
@@ -383,9 +682,14 @@ class SQLiteRepository:
                 "SELECT e.*, e.nombre AS _nombre "
                 "FROM enemigos e "
             ),
+            "tienda": "SELECT * FROM vista_tienda ",
+            "inventario": "SELECT * FROM vista_inventario ",
+            "economia": "SELECT * FROM vista_economia ",
+            "recetas": "SELECT * FROM vista_recetas ",
+            "controles": "SELECT * FROM vista_controles ",
         }
         cursor = self.conexion.execute(
-            consultas[tabla] + f"ORDER BY {tabla[0]}.id LIMIT ? OFFSET ?",
+            consultas[tabla] + "ORDER BY id LIMIT ? OFFSET ?",
             (limite, desplazamiento),
         )
         nombres = [columna[0] for columna in cursor.description]
@@ -396,6 +700,12 @@ class SQLiteRepository:
                 resumen = (
                     f"Partida #{registro['id']} · {registro['_jugador']} · "
                     f"{registro['_habitacion']} · {registro['estado']}"
+                )
+            elif tabla == "combates":
+                resumen = (
+                    f"Combate #{registro['id']} · Partida "
+                    f"#{registro['_partida']} · {registro['_enemigo']} · "
+                    f"{registro['resultado']} · {registro['dificultad']}"
                 )
             elif tabla == "conversaciones":
                 resumen = (
@@ -409,10 +719,39 @@ class SQLiteRepository:
                     f"{registro['_enemigo']} · {registro['emisor']}: "
                     f"{registro['contenido']}"
                 )
-            else:
+            elif tabla == "enemigos":
                 resumen = (
                     f"{registro['nombre']} · Mentalidad: "
                     f"{registro['personalidad']}"
+                )
+            elif tabla == "tienda":
+                precio = (
+                    f"{registro['precio']} monedas"
+                    if registro["precio"] is not None
+                    else "no vendible"
+                )
+                resumen = f"{registro['nombre']} · {precio}"
+            elif tabla == "inventario":
+                resumen = (
+                    f"Partida #{registro['partida_id']} · "
+                    f"{registro['articulo']} x{registro['cantidad']}"
+                )
+            elif tabla == "economia":
+                resumen = (
+                    f"{registro['tipo'].capitalize()} · {registro['detalle']} · "
+                    f"{registro['cambio_dinero']:+} monedas"
+                )
+            elif tabla == "recetas":
+                resumen = (
+                    f"{registro['receta']} → {registro['producto']} · "
+                    f"{registro['ingredientes']}"
+                )
+            else:
+                tecla = pygame.key.name(registro["tecla"])
+                resumen = (
+                    f"Partida #{registro['partida_id']} · "
+                    f"{ETIQUETAS_CONTROLES.get(registro['accion'], registro['accion'])} "
+                    f"→ {tecla}"
                 )
             registro["_resumen"] = resumen
             registros.append(registro)
@@ -460,6 +799,8 @@ class SQLiteRepository:
 
     def insertar_registro_consulta(self, tabla, valores):
         self._validar_tabla_consulta(tabla)
+        if tabla in self.TABLAS_SOLO_LECTURA:
+            raise ValueError("Esta sección es de solo consulta.")
         if tabla == "enemigos":
             raise ValueError("Desde Consultas solo se puede editar la mentalidad.")
         columnas = self._validar_valores_consulta(tabla, valores)
@@ -487,6 +828,8 @@ class SQLiteRepository:
 
     def actualizar_registro_consulta(self, tabla, registro_id, valores):
         self._validar_tabla_consulta(tabla)
+        if tabla in self.TABLAS_SOLO_LECTURA:
+            raise ValueError("Esta sección es de solo consulta.")
         columnas = self._validar_valores_consulta(tabla, valores)
         normalizados = self._normalizar_valores_consulta(valores, columnas, False)
         if not normalizados:
@@ -509,6 +852,8 @@ class SQLiteRepository:
 
     def eliminar_registro_consulta(self, tabla, registro_id):
         self._validar_tabla_consulta(tabla)
+        if tabla in self.TABLAS_SOLO_LECTURA:
+            raise ValueError("Esta sección es de solo consulta.")
         if tabla == "enemigos":
             raise ValueError("No se pueden eliminar enemigos desde Consultas.")
         if tabla == "partidas" and registro_id == self.partida_id:

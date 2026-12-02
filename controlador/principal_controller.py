@@ -1,14 +1,21 @@
+import sqlite3
+
 import pygame
 
 
 class PrincipalController:
 
-    def __init__(self, partida, vista=None, recursos=None):
+    def __init__(self, partida, vista=None, recursos=None, persistencia=None):
 
         self.partida = partida
         self.vista = vista
         self.recursos = recursos
+        self.persistencia = persistencia
         self.herramienta_arrastrada = None
+
+    def _cargar_economia(self, economia):
+        self.partida.dinero = economia["dinero"]
+        self.partida.inventario.update(economia["inventario"])
 
     def reproducir_efecto(self, nombre="boton"):
         if self.recursos:
@@ -123,17 +130,44 @@ class PrincipalController:
         if nombre == "cerrar":
             self.vista.cerrar_modal()
         elif nombre == "comprar":
-            compra_realizada = self.partida.comprar_item(item)
-            self.vista.mensaje_modal = (
-                "" if compra_realizada else "no tienes suficiente dinero"
-            )
+            try:
+                if self.persistencia:
+                    economia = self.persistencia.comprar_articulo(item)
+                    self._cargar_economia(economia)
+                    compra_realizada = True
+                else:
+                    compra_realizada = self.partida.comprar_item(item)
+                self.vista.mensaje_modal = (
+                    "" if compra_realizada else "no tienes suficiente dinero"
+                )
+            except (ValueError, RuntimeError, sqlite3.Error) as error:
+                self.vista.mensaje_modal = str(error)
         elif nombre == "crear_pay":
-            pay_creado = self.partida.crear_pay_manzana()
-            self.vista.mensaje_modal = (
-                "se ha creado 1 pay de manzana"
-                if pay_creado
-                else "no tienes los ingredientes suficientes"
-            )
+            try:
+                if self.persistencia:
+                    pay_creado, economia = self.persistencia.cocinar_receta(
+                        "pay_manzana"
+                    )
+                    self._cargar_economia(economia)
+                else:
+                    pay_creado = self.partida.crear_pay_manzana()
+                self.vista.mensaje_modal = (
+                    "se ha creado 1 pay de manzana"
+                    if pay_creado
+                    else "no tienes los ingredientes suficientes"
+                )
+            except (ValueError, RuntimeError, sqlite3.Error) as error:
+                self.vista.mensaje_modal = str(error)
         elif nombre == "comer":
-            self.partida.comer_item(item)
-            self.vista.mensaje_modal = ""
+            try:
+                if self.persistencia:
+                    comio, economia = self.persistencia.consumir_articulo(item)
+                    self._cargar_economia(economia)
+                    self.vista.mensaje_modal = (
+                        "" if comio else "No tienes unidades de ese artículo."
+                    )
+                else:
+                    self.partida.comer_item(item)
+                    self.vista.mensaje_modal = ""
+            except (ValueError, RuntimeError, sqlite3.Error) as error:
+                self.vista.mensaje_modal = str(error)

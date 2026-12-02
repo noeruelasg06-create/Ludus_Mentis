@@ -1,4 +1,5 @@
 from modelo.mascota import Mascota
+from recursos.constantes import CONTROLES_PREDETERMINADOS
 
 
 class Partida:
@@ -26,6 +27,7 @@ class Partida:
         self.mascota = Mascota()
         self._dinero = 100
         self.inventario = {item: 0 for item in self.ITEMS}
+        self.controles = CONTROLES_PREDETERMINADOS.copy()
 
     def iniciar(self):
 
