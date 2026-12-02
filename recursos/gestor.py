@@ -2,7 +2,15 @@ import pygame
 
 from pathlib import Path
 
-from recursos.constantes import ANCHO, ALTO, FONDO, FONDO_2, FONDO_3, FONDOS_PRINCIPAL
+from recursos.constantes import (
+    ANCHO,
+    ALTO,
+    FONDO,
+    FONDO_2,
+    FONDO_3,
+    FONDO_COMBATE,
+    FONDOS_PRINCIPAL,
+)
 
 
 class GestorRecursos:
@@ -36,6 +44,24 @@ class GestorRecursos:
             self.fondo_3, (ANCHO, ALTO)
         )
 
+        fondo_combate = pygame.image.load(
+            str(self.ruta / FONDO_COMBATE)
+        ).convert_alpha()
+        escala_fondo = max(
+            ANCHO / fondo_combate.get_width(),
+            ALTO / fondo_combate.get_height(),
+        )
+        tamano_fondo = (
+            round(fondo_combate.get_width() * escala_fondo),
+            round(fondo_combate.get_height() * escala_fondo),
+        )
+        fondo_combate = pygame.transform.scale(fondo_combate, tamano_fondo)
+        recorte_x = (tamano_fondo[0] - ANCHO) // 2
+        recorte_y = (tamano_fondo[1] - ALTO) // 2
+        self.fondo_combate = fondo_combate.subsurface(
+            (recorte_x, recorte_y, ANCHO, ALTO)
+        ).copy()
+
         self.fondos_principal = {
             habitacion: pygame.transform.scale(
                 pygame.image.load(str(self.ruta / ruta)).convert(),
@@ -61,35 +87,106 @@ class GestorRecursos:
             ),
         }
 
+        carpeta_audio = self.ruta / "assets" / "audio"
+        self.efectos = {
+            nombre: pygame.mixer.Sound(
+                str(carpeta_audio / "efectos" / f"{nombre}.wav")
+            )
+            for nombre in (
+                "boton",
+                "cancelar",
+                "iniciar",
+                "ataque",
+                "fuego_lanzamiento",
+                "fuego_impactado",
+                "cristal_lanzado",
+                "cristal_impactando",
+                "salto",
+                "bloqueo",
+                "victoria",
+                "derrota",
+            )
+        }
+        self.archivos_musica = {
+            "inicio": carpeta_audio / "musica" / "inicio.ogg",
+            "principal": carpeta_audio / "musica" / "principal_fondo.wav",
+            "combate": carpeta_audio / "musica" / "lucha.wav",
+        }
+        self.musica_actual = None
+        self.volumen = 0.5
+        self.set_volumen(self.volumen)
+
         # Animaciones
         self.animaciones = {
-            "idle": self.cargar_frames("mascota_idle.png", 5,2)
+            "idle_derecha_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2),
+            "idle_izquierda_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2,True),
+
+            "run_derecha_mascota": self.cargar_frames("a/Warrior_Run.png", 6,2),
+            "run_izquierda_mascota": self.cargar_frames("a/Warrior_Run.png", 6,2,True),
+            "salto_derecha_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2),
+            "salto_izquierda_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2,True),
+            "ataque_derecha_mascota": self.cargar_frames("a/Warrior_Attack1.png", 4,2),
+            "ataque_izquierda_mascota": self.cargar_frames("a/Warrior_Attack1.png",4 ,2,True),
+            "bloqueo_derecha_mascota": self.cargar_frames("a/guerrero_defensa.png", 6,2),
+            "bloqueo_izquierda_mascota": self.cargar_frames("a/guerrero_defensa.png", 6,2,True),
+            "flama_proyectil": self.cargar_frames("flama_proyectil.png", 7,2),
+            "lancer_idle": self.cargar_frames("Lancer/Lancer_Idle.png", 12),
+            "lancer_run": self.cargar_frames("Lancer/Lancer_Run.png", 6),
+            "lancer_attack": self.cargar_frames("Lancer/Lancer_Right_Attack.png", 3),
+            "lancer_defence": self.cargar_frames("Lancer/Lancer_Right_Defence.png", 6),
+
         }
+        self.animaciones["idle_mascota"] = self.animaciones["idle_derecha_mascota"]
 
+    def reproducir_efecto(self, nombre):
+        self.efectos[nombre].play()
 
-    def cargar_frames(self, nombre, cantidad, escala=1):
+    def reproducir_musica(self, nombre):
+        if self.musica_actual == nombre and pygame.mixer.music.get_busy():
+            return
+
+        pygame.mixer.music.load(str(self.archivos_musica[nombre]))
+        pygame.mixer.music.set_volume(self.volumen)
+        pygame.mixer.music.play(-1)
+        self.musica_actual = nombre
+
+    def detener_musica(self):
+        pygame.mixer.music.stop()
+        self.musica_actual = None
+
+    def set_volumen(self, volumen):
+        self.volumen = max(0.0, min(1.0, volumen))
+        for efecto in self.efectos.values():
+            efecto.set_volume(self.volumen)
+        if pygame.mixer.get_init():
+            pygame.mixer.music.set_volume(self.volumen)
+
+    def cargar_frames(self, nombre, cantidad, escala=1, voltear=False):
 
         hoja = pygame.image.load(
             str(self.ruta / "assets" / nombre)
         ).convert_alpha()
 
-        ancho = hoja.get_width() // cantidad
-        alto = hoja.get_height()
+        ancho_frame = hoja.get_width() // cantidad
+        alto_frame = hoja.get_height()
 
         frames = []
 
-        for i in range(cantidad):
-
-            rect = pygame.Rect(i * ancho, 0, ancho, alto)
+        for indice in range(cantidad):
+            rect = pygame.Rect(
+                indice * ancho_frame, 0, ancho_frame, alto_frame
+            )
 
             frame = hoja.subsurface(rect).copy()
 
             if escala != 1:
-
                 frame = pygame.transform.scale(
                     frame,
-                    (int(ancho * escala), int(alto * escala))
+                    (int(ancho_frame * escala), int(alto_frame * escala))
                 )
+
+            if voltear:
+                frame = pygame.transform.flip(frame, True, False)
 
             frames.append(frame)
 

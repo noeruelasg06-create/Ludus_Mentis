@@ -10,7 +10,7 @@ class PrincipalVista:
         self.partida = partida
         self.recursos = recursos
 
-        self.frames = recursos.animaciones["idle"]
+        self.frames = recursos.animaciones["idle_mascota"]
         self.frame = 0
         self.contador = 0
         self.mascota_rect = self.frames[0].get_rect(topleft=(300, 250))

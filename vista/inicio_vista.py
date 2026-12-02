@@ -15,6 +15,7 @@ class InicioVista:
         # Estado interno de esta vista: "cargando", "menu", "ajustes"
         self.fase = "cargando"
         self.progreso_carga = 0
+        self.inicio_intro_ms = None
         self.volumen = 0.5
         self.sonido_activo = True
 
@@ -27,7 +28,14 @@ class InicioVista:
 
         # Botones dentro de ajustes
         self.btn_toggle_sonido = pygame.Rect(x_centrado, 240, ancho_btn, alto_btn)
-        self.btn_volver = pygame.Rect(x_centrado, 330, ancho_btn, alto_btn)
+        self.btn_volumen_bajar = pygame.Rect(ANCHO // 2 - 105, 305, 48, 42)
+        self.btn_volumen_subir = pygame.Rect(ANCHO // 2 + 57, 305, 48, 42)
+        self.btn_volver = pygame.Rect(x_centrado, 380, ancho_btn, alto_btn)
+
+    def saltar_intro(self):
+        if self.fase == "cargando":
+            self.progreso_carga = 100
+            self.fase = "menu"
 
     def _dibujar_boton(self, rect, texto, hover=False):
         color_fondo = ROJO if hover else (40, 40, 40)
@@ -44,6 +52,11 @@ class InicioVista:
         pos_mouse = pygame.mouse.get_pos()
 
         if self.fase == "cargando":
+            if self.inicio_intro_ms is None:
+                self.inicio_intro_ms = pygame.time.get_ticks()
+            transcurrido = pygame.time.get_ticks() - self.inicio_intro_ms
+            self.progreso_carga = min(100, int(transcurrido / 600))
+
             titulo = self.fuente_titulo.render("LUDUS MENTIS", True, NEGRO)
             self.pantalla.blit(titulo, (ANCHO // 2 - titulo.get_width() // 2, 140))
 
@@ -60,8 +73,7 @@ class InicioVista:
             if relleno_ancho > 0:
                 pygame.draw.rect(self.pantalla, ROJO, (barra_x + 2, barra_y + 2, relleno_ancho, barra_alto - 4))
 
-            self.progreso_carga += 2
-            if self.progreso_carga >= 100:
+            if transcurrido >= 60_000:
                 self.progreso_carga = 100
                 self.fase = "menu"
 
@@ -82,6 +94,22 @@ class InicioVista:
 
             estado_sonido = "SONIDO: ON" if self.sonido_activo else "SONIDO: OFF"
             self._dibujar_boton(self.btn_toggle_sonido, estado_sonido, self.btn_toggle_sonido.collidepoint(pos_mouse))
+            etiqueta_volumen = self.fuente_texto.render(
+                f"{round(self.volumen * 100)}%", True, NEGRO
+            )
+            rect_volumen = etiqueta_volumen.get_rect(
+                center=(ANCHO // 2, self.btn_volumen_bajar.centery)
+            )
+            self.pantalla.blit(etiqueta_volumen, rect_volumen)
+            self._dibujar_boton(
+                self.btn_volumen_bajar,
+                "-",
+                self.btn_volumen_bajar.collidepoint(pos_mouse),
+            )
+            self._dibujar_boton(
+                self.btn_volumen_subir,
+                "+",
+                self.btn_volumen_subir.collidepoint(pos_mouse),
+            )
             self._dibujar_boton(self.btn_volver, "VOLVER", self.btn_volver.collidepoint(pos_mouse))
         
-

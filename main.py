@@ -1,6 +1,6 @@
 import pygame
 
-from recursos.constantes import ANCHO, ALTO, FPS, FONDO
+from recursos.constantes import ANCHO, ALTO, FPS
 
 from modelo.partida import Partida
 
@@ -21,6 +21,7 @@ from controlador.dialogo_controller import DialogoController
 from vista.combate_vista import CombateVista
 
 from controlador.combate_controller import CombateController
+from modelo.sqlite_repository import SQLiteRepository
 
 
 def main():
@@ -35,33 +36,52 @@ def main():
 
 
     recursos = GestorRecursos()
-
+    estado_musical_actual = None
     partida = Partida()
+    persistencia = SQLiteRepository.desde_entorno(partida.habitacion)
+    personajes_dialogo = persistencia.listar_enemigos()
+    if persistencia:
+        partida.habitacion = persistencia.habitacion_actual
+    habitacion_guardada = partida.habitacion
+    estado_anterior = partida.estado
 
 
     # aqui se crean los controladores y vistas para cada estado del juego
     # incio
-    controlador_inicio = InicioController(partida)
     vista_inicio = InicioVista(pantalla, partida, recursos)
-    controlador_inicio.vista = vista_inicio
+    controlador_inicio = InicioController(partida, vista_inicio, recursos)
 
     # juego
     # juego
-    controlador_principal = PrincipalController(partida)
     vista_principal = PrincipalVista(pantalla, partida, recursos)
-    controlador_principal.vista = vista_principal
+    controlador_principal = PrincipalController(partida, vista_principal, recursos)
 
     # dialogo
-    controlador_dialogo = DialogoController(partida)
-    vista_dialogo = DialogoVista(pantalla, partida, recursos)
+    controlador_dialogo = DialogoController(partida, recursos, persistencia)
+    vista_dialogo = DialogoVista(
+        pantalla, partida, recursos, personajes_dialogo
+    )
 
     # combate
-    controlador_combate = CombateController(partida)
+    controlador_combate = CombateController(partida, recursos, persistencia)
     vista_combate = CombateVista(pantalla, partida, recursos)
+    vista_combate.controlador = controlador_combate
 
 
     # Bucle principal
     while partida.activa:
+
+        if partida.estado == "combate" and estado_anterior != "combate":
+            controlador_combate.reiniciar_pelea()
+            if persistencia:
+                enemigo_id = partida.dialogo_personaje_id or next(
+                    personaje["codigo"] for personaje in personajes_dialogo
+                )
+                persistencia.iniciar_combate(
+                    enemigo_id,
+                    controlador_combate.difficulty,
+                )
+        estado_anterior = partida.estado
 
         eventos = pygame.event.get()
 
@@ -83,20 +103,44 @@ def main():
         elif partida.estado == "dialogo":
 
             controlador_dialogo.procesar_eventos(eventos)
+            controlador_dialogo.actualizar()
             vista_dialogo.dibujar()
 
 
         elif partida.estado == "combate":
 
             controlador_combate.procesar_eventos(eventos)
+            controlador_combate.actualizar_movimiento()
             vista_combate.dibujar()
 
+        if persistencia and partida.habitacion != habitacion_guardada:
+            persistencia.actualizar_habitacion(partida.habitacion)
+            habitacion_guardada = partida.habitacion
+
+        if partida.estado == "inicio":
+            estado_musical = (
+                "inicio" if vista_inicio.fase == "cargando" else "principal"
+            )
+        elif partida.estado in ("principal", "dialogo"):
+            estado_musical = "principal"
+        elif partida.estado == "combate":
+            estado_musical = "combate"
+        else:
+            estado_musical = None
+        if estado_musical != estado_musical_actual:
+            if estado_musical is None:
+                recursos.detener_musica()
+            else:
+                recursos.reproducir_musica(estado_musical)
+            estado_musical_actual = estado_musical
 
         pygame.display.flip()
 
         reloj.tick(FPS)
 
 
+    if persistencia:
+        persistencia.cerrar()
     pygame.quit()
 
 

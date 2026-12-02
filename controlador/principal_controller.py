@@ -3,11 +3,16 @@ import pygame
 
 class PrincipalController:
 
-    def __init__(self, partida, vista=None):
+    def __init__(self, partida, vista=None, recursos=None):
 
         self.partida = partida
         self.vista = vista
+        self.recursos = recursos
         self.herramienta_arrastrada = None
+
+    def reproducir_efecto(self, nombre="boton"):
+        if self.recursos:
+            self.recursos.reproducir_efecto(nombre)
 
     def procesar_eventos(self, eventos):
         if self.herramienta_arrastrada and self.partida.habitacion != "bano":
@@ -21,8 +26,10 @@ class PrincipalController:
             elif evento.type == pygame.KEYDOWN:
                 if evento.key == pygame.K_ESCAPE:
                     if self.vista and self.vista.modal:
+                        self.reproducir_efecto("cancelar")
                         self.vista.cerrar_modal()
                     else:
+                        self.reproducir_efecto("cancelar")
                         self._terminar_arrastre()
                         self.partida.estado = "inicio"
 
@@ -40,12 +47,15 @@ class PrincipalController:
                         continue
 
                     if self.vista.btn_menu.collidepoint(pos):
+                        self.reproducir_efecto("cancelar")
                         self.partida.estado = "inicio"
                     elif self.vista.btn_salir.collidepoint(pos):
+                        self.reproducir_efecto("cancelar")
                         self.partida.activa = False
                     else:
                         for habitacion, boton in self.vista.btn_habitaciones.items():
                             if boton.collidepoint(pos):
+                                self.reproducir_efecto()
                                 if (
                                     habitacion != "bano"
                                     and self.herramienta_arrastrada
@@ -85,14 +95,19 @@ class PrincipalController:
         for nombre, boton in self.vista.btn_acciones.items():
             if boton.collidepoint(pos):
                 if nombre == "Comprar":
+                    self.reproducir_efecto()
                     self.vista.abrir_modal("tienda")
                 elif nombre == "Cocinar":
+                    self.reproducir_efecto()
                     self.vista.abrir_modal("recetas")
                 elif nombre == "Comer":
+                    self.reproducir_efecto()
                     self.vista.abrir_modal("comida")
                 elif nombre == "Combatir":
+                    self.reproducir_efecto("iniciar")
                     self.partida.estado = "dialogo"
                 else:
+                    self.reproducir_efecto()
                     getattr(self.partida, nombre.lower())()
                 break
 
@@ -102,6 +117,9 @@ class PrincipalController:
             return
 
         nombre, item = accion
+        self.reproducir_efecto(
+            "cancelar" if nombre == "cerrar" else "boton"
+        )
         if nombre == "cerrar":
             self.vista.cerrar_modal()
         elif nombre == "comprar":
