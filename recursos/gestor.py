@@ -101,23 +101,26 @@ class GestorRecursos:
 
         # Animaciones
         self.animaciones = {
-            "idle_derecha_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2),
-            "idle_izquierda_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2,True),
+            "idle_derecha_mascota": self.cargar_frames("personajes/guerrero/guerrero_idle.png", 8,2),
+            "idle_izquierda_mascota": self.cargar_frames("personajes/guerrero/guerrero_idle.png", 8,2,True),
             
-            "run_derecha_mascota": self.cargar_frames("a/Warrior_Run.png", 6,2),
-            "run_izquierda_mascota": self.cargar_frames("a/Warrior_Run.png", 6,2,True),
-            "salto_derecha_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2),
-            "salto_izquierda_mascota": self.cargar_frames("a/guerrero_idle.png", 8,2,True),
-            "ataque_derecha_mascota": self.cargar_frames("a/Warrior_Attack1.png", 4,2),
-            "ataque_izquierda_mascota": self.cargar_frames("a/Warrior_Attack1.png",4 ,2,True),
-            "bloqueo_derecha_mascota": self.cargar_frames("a/guerrero_defensa.png", 6,2),
-            "bloqueo_izquierda_mascota": self.cargar_frames("a/guerrero_defensa.png", 6,2,True),
-            "flama_proyectil": self.cargar_frames("flama_proyectil.png", 7,2),
-            "lancer_idle": self.cargar_frames("Lancer/Lancer_Idle.png", 12),
-            "lancer_run": self.cargar_frames("Lancer/Lancer_Run.png", 6),
-            "lancer_attack": self.cargar_frames("Lancer/Lancer_Right_Attack.png", 3),
-            "lancer_defence": self.cargar_frames("Lancer/Lancer_Right_Defence.png", 6),
-
+            "run_derecha_mascota": self.cargar_frames("personajes/guerrero/Warrior_Run.png", 6,2),
+            "run_izquierda_mascota": self.cargar_frames("personajes/guerrero/Warrior_Run.png", 6,2,True),
+            "salto_derecha_mascota": self.cargar_frames("personajes/guerrero/guerrero_idle.png", 8,2),
+            "salto_izquierda_mascota": self.cargar_frames("personajes/guerrero/guerrero_idle.png", 8,2,True),
+            "ataque_derecha_mascota": self.cargar_frames("personajes/guerrero/Warrior_Attack1.png", 4,2),
+            "ataque_izquierda_mascota": self.cargar_frames("personajes/guerrero/Warrior_Attack1.png",4 ,2,True),
+            "bloqueo_derecha_mascota": self.cargar_frames("personajes/guerrero/guerrero_defensa.png", 6,2),
+            "bloqueo_izquierda_mascota": self.cargar_frames("personajes/guerrero/guerrero_defensa.png", 6,2,True),
+            "flama_proyectil": self.cargar_frames("efectos/flama_proyectil.png", 7,2),
+            "lancer_idle": self.cargar_frames("personajes/lancer/Lancer_Idle.png", 12),
+            "lancer_run": self.cargar_frames("personajes/lancer/Lancer_Run.png", 6),
+            "lancer_attack": self.cargar_frames("personajes/lancer/Lancer_Right_Attack.png", 3),
+            "lancer_defence": self.cargar_frames("personajes/lancer/Lancer_Right_Defence.png", 6),
+            "aviso_aereo": self.cargar_frames_efecto("efectos/aviso_aereo.png"),
+            "orbe_empuje": self.cargar_frames_efecto("efectos/orbe_empuje.png"),
+            "pulso": self.cargar_frames_efecto("efectos/pulso.png"),
+            "tajo": self.cargar_frames_efecto("efectos/tajo.png"),
         }
         self.animaciones["idle_mascota"] = self.animaciones["idle_derecha_mascota"]
 
@@ -175,5 +178,83 @@ class GestorRecursos:
 
         return frames
 
+    def cargar_frames_efecto(self, nombre, cantidad=4):
+        hoja = pygame.image.load(
+            str(self.ruta / "assets" / nombre)
+        ).convert()
+        if hoja.get_width() % cantidad:
+            raise ValueError(
+                f"La hoja de efectos '{nombre}' no se divide en {cantidad} cuadros."
+            )
+
+        ancho_frame = hoja.get_width() // cantidad
+        cuadros = []
+        desplazamientos = []
+        for indice in range(cantidad):
+            origen = pygame.Rect(
+                indice * ancho_frame,
+                0,
+                ancho_frame,
+                hoja.get_height(),
+            )
+            superficie = hoja.subsurface(origen)
+            mascara = pygame.mask.from_threshold(
+                superficie,
+                (0, 0, 0),
+                (50, 50, 50),
+            )
+            mascara.invert()
+
+            alfa = mascara.to_surface(
+                setcolor=(255, 255, 255, 255),
+                unsetcolor=(255, 255, 255, 0),
+            )
+            cuadro = pygame.Surface(superficie.get_size(), pygame.SRCALPHA)
+            cuadro.blit(superficie, (0, 0))
+            cuadro.blit(alfa, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+
+            componentes = mascara.connected_components(minimum=8)
+            rectangulos = [
+                componente.to_surface(
+                    setcolor=(255, 255, 255, 255),
+                    unsetcolor=(0, 0, 0, 0),
+                ).get_bounding_rect()
+                for componente in componentes
+            ]
+            if not rectangulos:
+                raise ValueError(
+                    f"El cuadro {indice + 1} de '{nombre}' no contiene imagen visible."
+                )
+            limites = rectangulos[0].copy()
+            for rectangulo in rectangulos[1:]:
+                limites.union_ip(rectangulo)
+            cuadros.append(cuadro.subsurface(limites).copy())
+            desplazamientos.append(
+                (
+                    limites.left - ancho_frame // 2,
+                    limites.top - hoja.get_height() // 2,
+                )
+            )
+
+        ancho_comun = max(cuadro.get_width() for cuadro in cuadros)
+        alto_comun = max(cuadro.get_height() for cuadro in cuadros)
+        centro_x = ancho_comun // 2
+        centro_y = alto_comun // 2
+        cuadros_alineados = []
+        for cuadro, desplazamiento in zip(cuadros, desplazamientos):
+            lienzo = pygame.Surface(
+                (ancho_comun, alto_comun),
+                pygame.SRCALPHA,
+            )
+            lienzo.blit(
+                cuadro,
+                (
+                    centro_x + desplazamiento[0],
+                    centro_y + desplazamiento[1],
+                ),
+            )
+            cuadros_alineados.append(lienzo)
+
+        return cuadros_alineados
 
  

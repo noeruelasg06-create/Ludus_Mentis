@@ -31,6 +31,7 @@ class InicioVista:
         self.btn_volumen_bajar = pygame.Rect(ANCHO // 2 - 105, 305, 48, 42)
         self.btn_volumen_subir = pygame.Rect(ANCHO // 2 + 57, 305, 48, 42)
         self.btn_volver = pygame.Rect(x_centrado, 380, ancho_btn, alto_btn)
+        self.btn_consultas = pygame.Rect(x_centrado, 445, ancho_btn, alto_btn)
 
     def saltar_intro(self):
         if self.fase == "cargando":
@@ -38,7 +39,7 @@ class InicioVista:
             self.fase = "menu"
 
     def _dibujar_boton(self, rect, texto, hover=False):
-        color_fondo = ROJO if hover else (40, 40, 40)
+        color_fondo = (170, 45, 45) if hover else (40, 40, 40)
         color_borde = NEGRO
         pygame.draw.rect(self.pantalla, color_fondo, rect, border_radius=8)
         pygame.draw.rect(self.pantalla, color_borde, rect, 2, border_radius=8)
@@ -85,9 +86,6 @@ class InicioVista:
             self._dibujar_boton(self.btn_ajustes, "AJUSTES", self.btn_ajustes.collidepoint(pos_mouse))
             self._dibujar_boton(self.btn_salir, "SALIR", self.btn_salir.collidepoint(pos_mouse))
 
-            ayuda = self.fuente_texto.render("Presiona ESPACIO para jugar", True, NEGRO)
-            self.pantalla.blit(ayuda, (ANCHO // 2 - ayuda.get_width() // 2, 420))
-
         elif self.fase == "ajustes":
             titulo = self.fuente_titulo.render("AJUSTES", True, NEGRO)
             self.pantalla.blit(titulo, (ANCHO // 2 - titulo.get_width() // 2, 120))
@@ -112,4 +110,9 @@ class InicioVista:
                 self.btn_volumen_subir.collidepoint(pos_mouse),
             )
             self._dibujar_boton(self.btn_volver, "VOLVER", self.btn_volver.collidepoint(pos_mouse))
+            self._dibujar_boton(
+                self.btn_consultas,
+                "CONSULTAS SQLITE",
+                self.btn_consultas.collidepoint(pos_mouse),
+            )
         

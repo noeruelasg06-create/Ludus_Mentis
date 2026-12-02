@@ -131,7 +131,7 @@ class PrincipalVista:
 
         self.contador += 1
 
-        if self.contador >= 15:
+        if self.contador >= 6:
 
             self.contador = 0
 
