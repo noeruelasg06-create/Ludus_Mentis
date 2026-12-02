@@ -6,11 +6,11 @@ FONDO_2 = "assets/fondo_2.png"
 FONDO_3 = "assets/fondo_3.png"
 FONDO_COMBATE = "assets/fondo_combate.png"
 COMBATE_CONTROLES_HUD = (
-    "A/D: Mover",
-    "W/ESPACIO: Saltar",
-    "J: Atacar",
-    "K: Bloquear",
-    "ESC: Menú",
+    "A/D o flechas: Mover",
+    "Arriba/C: Saltar (presiona dos veces para doble salto)",
+    "Q: Ataque ligero | R: Ataque fuerte",
+    "W: Especial | P: Bloquear | S: Agacharse | E: Parry",
+    "ESC: Pausa | Espacio: Menu principal | 1-4: Dificultad",
 )
 FONDOS_PRINCIPAL = {
     "bano": "assets/fondo_principal_bano.png",
@@ -25,27 +25,15 @@ AZUL = 0,0,255
 
 GRAVEDAD = .80
 SALTO_ALTURA = 14
+SALTO_DOBLE_ALTURA = 11
+COMBATE_VELOCIDAD = 7.5
 COMBATE_VELOCIDAD_AIRE = 2
 COMBATE_FRENO_AIRE = 0.8
+COMBATE_SUELO = 482
+COMBATE_ANIMACION_FRAME_TICKS = 5
+COMBATE_ANIMACION_ATAQUE_TICKS = 20
+COMBATE_ANIMACION_BLOQUEO_TICKS = 30
 
-DIALOGO_PERSONAJES = {
-    "centinela_alfa": {
-        "nombre": "Centinela Alfa",
-        "personalidad": "Analítico y desconfiado",
-        "saludo": (
-            "Identifícate y explica por qué estás aquí. "
-            "Todavía no tengo información suficiente para entender tus intenciones."
-        ),
-    },
-    "espectro_mental": {
-        "nombre": "Espectro Mental",
-        "personalidad": "Arrogante pero temeroso al caos",
-        "saludo": (
-            "Vaya, un desconocido. ¿Qué buscas aquí? "
-            "No esperes que adivine tus intenciones."
-        ),
-    },
-}
 DIALOGO_TURNOS_MAXIMOS = 4
 DIALOGO_CONFIANZA_INICIAL = 15
 DIALOGO_MIEDO_INICIAL = 10

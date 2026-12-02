@@ -12,19 +12,33 @@ from recursos.constantes import (
     DIALOGO_TURNOS_MAXIMOS,
     DIALOGO_UMBRAL_PERSUASION,
     DIALOGO_VELOCIDAD_CARGA,
-    DIALOGO_PERSONAJES,
 )
 from recursos.ia_dialogo import DialogoIA
 
 
 class DialogoController:
-    def __init__(self, partida):
+    def __init__(self, partida, recursos=None, persistencia=None):
         self.partida = partida
+        self.recursos = recursos
+        self.persistencia = persistencia
+        if self.persistencia is None:
+            raise ValueError("El diálogo requiere el repositorio SQLite.")
+        self.personajes = self.persistencia.listar_enemigos()
+        if not self.personajes:
+            raise RuntimeError("SQLite no contiene enemigos para el diálogo.")
+        self.estado_enemigo_db_id = None
+        self.conversacion_db_id = None
         self.ia = DialogoIA()
         self.resultados_ia = queue.Queue()
         self.reiniciar()
 
+    def reproducir_efecto(self, nombre):
+        if self.recursos:
+            self.recursos.reproducir_efecto(nombre)
+
     def reiniciar(self):
+        self.estado_enemigo_db_id = None
+        self.conversacion_db_id = None
         self.partida.dialogo_fase = "selector"
         self.partida.dialogo_seleccion = 0
         self.partida.dialogo_personaje_id = ""
@@ -59,20 +73,29 @@ class DialogoController:
             ):
                 self._mover_scroll(-evento.y)
             elif evento.type == pygame.KEYDOWN:
+                if evento.key == pygame.K_t and self._puede_saltar_fase():
+                    self.saltar_fase()
+                    continue
+
                 if self.partida.dialogo_fase == "selector":
-                    personajes = tuple(DIALOGO_PERSONAJES)
+                    personajes = tuple(
+                        personaje["codigo"] for personaje in self.personajes
+                    )
                     if evento.key in (pygame.K_UP, pygame.K_DOWN):
+                        self.reproducir_efecto("boton")
                         paso = -1 if evento.key == pygame.K_UP else 1
                         self.partida.dialogo_seleccion = (
                             self.partida.dialogo_seleccion + paso
                         ) % len(personajes)
                     elif evento.key == pygame.K_RETURN:
+                        self.reproducir_efecto("boton")
                         personaje_id = personajes[
                             self.partida.dialogo_seleccion
                         ]
                         self.preparar_instrucciones(personaje_id)
                 elif self.partida.dialogo_fase == "instrucciones":
                     if evento.key == pygame.K_RETURN:
+                        self.reproducir_efecto("iniciar")
                         self.iniciar_chat()
                 elif (
                     self.partida.dialogo_fase == "chat"
@@ -85,10 +108,12 @@ class DialogoController:
                     elif evento.key == pygame.K_RETURN:
                         mensaje = self.partida.dialogo_input.strip()
                         if mensaje:
+                            self.reproducir_efecto("boton")
                             self.iniciar_consulta_ia(mensaje)
                     elif evento.key == pygame.K_BACKSPACE:
                         self.partida.dialogo_input = self.partida.dialogo_input[:-1]
                     elif evento.key == pygame.K_TAB:
+                        self.reproducir_efecto("iniciar")
                         self.preparar_transicion("combate")
                     elif (
                         len(self.partida.dialogo_input) < DIALOGO_MAX_CARACTERES
@@ -97,7 +122,32 @@ class DialogoController:
                         self.partida.dialogo_input += evento.unicode
                 elif self.partida.dialogo_fase == "conclusion":
                     if evento.key == pygame.K_RETURN:
+                        self.reproducir_efecto("iniciar")
                         self.partida.dialogo_fase = "cargando"
+
+    def _puede_saltar_fase(self):
+        if self.partida.dialogo_fase != "chat":
+            return True
+        return self.partida.dialogo_pensando or not self.partida.dialogo_input
+
+    def saltar_fase(self):
+        fase = self.partida.dialogo_fase
+        if fase == "selector":
+            personaje_id = self.personajes[
+                self.partida.dialogo_seleccion
+            ]["codigo"]
+            self.preparar_instrucciones(personaje_id)
+        elif fase == "instrucciones":
+            self.iniciar_chat()
+        elif fase == "chat":
+            self.partida.dialogo_pensando = False
+            self.partida.dialogo_input = ""
+            self.preparar_transicion("combate")
+        elif fase == "conclusion":
+            self.partida.dialogo_fase = "cargando"
+            self.partida.dialogo_carga = 0
+        elif fase == "cargando":
+            self._finalizar_transicion()
 
     def _mover_scroll(self, delta):
         scroll_actual = getattr(self.partida, "dialogo_scroll", 0)
@@ -117,23 +167,38 @@ class DialogoController:
         if self.partida.dialogo_fase == "cargando":
             self.partida.dialogo_carga += DIALOGO_VELOCIDAD_CARGA
             if self.partida.dialogo_carga >= DIALOGO_ESTADISTICA_MAXIMA:
-                es_victoria = self.partida.dialogo_resultado == "victoria"
-                self.partida.dialogo_fase = "selector"
-                self.partida.dialogo_carga = 0
-                self.partida.estado = "principal" if es_victoria else "combate"
+                self._finalizar_transicion()
+
+    def _finalizar_transicion(self):
+        es_victoria = self.partida.dialogo_resultado == "victoria"
+        self.partida.dialogo_fase = "selector"
+        self.partida.dialogo_carga = 0
+        self.partida.estado = "principal" if es_victoria else "combate"
+        self.reproducir_efecto("victoria" if es_victoria else "derrota")
 
     def preparar_instrucciones(self, personaje_id):
-        personaje = DIALOGO_PERSONAJES[personaje_id]
+        personaje = self.persistencia.obtener_enemigo(personaje_id)
         self.partida.dialogo_personaje_id = personaje_id
         self.partida.dialogo_enemigo = personaje["nombre"]
         self.partida.dialogo_personalidad = personaje["personalidad"]
         self.partida.dialogo_saludo_inicial = personaje["saludo"]
+        if self.persistencia:
+            estado = self.persistencia.obtener_estado_enemigo(
+                personaje_id,
+                DIALOGO_CONFIANZA_INICIAL,
+                DIALOGO_MIEDO_INICIAL,
+            )
+            self.estado_enemigo_db_id = estado["id"]
+            self.partida.dialogo_confianza = estado["confianza"]
+            self.partida.dialogo_miedo = estado["miedo"]
+            self.partida.dialogo_emocion = estado["emocion"]
         self.partida.dialogo_fase = "instrucciones"
 
     def iniciar_chat(self):
-        self.partida.dialogo_emocion = "Cauteloso"
-        self.partida.dialogo_confianza = DIALOGO_CONFIANZA_INICIAL
-        self.partida.dialogo_miedo = DIALOGO_MIEDO_INICIAL
+        if not self.persistencia:
+            self.partida.dialogo_emocion = "Cauteloso"
+            self.partida.dialogo_confianza = DIALOGO_CONFIANZA_INICIAL
+            self.partida.dialogo_miedo = DIALOGO_MIEDO_INICIAL
         self.partida.dialogo_turnos = 0
         self.partida.dialogo_fase = "chat"
         self.partida.dialogo_historial = []
@@ -144,6 +209,10 @@ class DialogoController:
         self.partida.dialogo_input = ""
         self.partida.dialogo_error = ""
         self.partida.dialogo_afectado = None
+        if self.persistencia and self.estado_enemigo_db_id is not None:
+            self.conversacion_db_id = self.persistencia.iniciar_conversacion(
+                self.estado_enemigo_db_id
+            )
 
     def iniciar_consulta_ia(self, mensaje):
         self.partida.dialogo_ultimo_msg = mensaje
@@ -158,17 +227,18 @@ class DialogoController:
         }
         historial = list(self.partida.dialogo_historial)
         personaje_id = self.partida.dialogo_personaje_id
+        personaje = self.persistencia.obtener_enemigo(personaje_id)
 
         threading.Thread(
             target=self._consultar_ia,
-            args=(personaje_id, estado, historial, mensaje),
+            args=(personaje, estado, historial, mensaje),
             daemon=True,
         ).start()
 
-    def _consultar_ia(self, personaje_id, estado, historial, mensaje):
+    def _consultar_ia(self, personaje, estado, historial, mensaje):
         try:
             resultado = self.ia.responder(
-                personaje_id, estado, historial, mensaje
+                personaje, estado, historial, mensaje
             )
         except Exception as error:
             self.resultados_ia.put({"error": str(error)})
@@ -200,6 +270,18 @@ class DialogoController:
                 self.partida.dialogo_miedo + resultado["delta_miedo"]
             )
 
+        if self.persistencia and self.conversacion_db_id is not None:
+            self.persistencia.guardar_turno(
+                self.conversacion_db_id,
+                self.partida.dialogo_ultimo_msg,
+                resultado["respuesta"],
+                self.partida.dialogo_emocion,
+                resultado["delta_confianza"],
+                resultado["delta_miedo"],
+                self.partida.dialogo_confianza,
+                self.partida.dialogo_miedo,
+            )
+
         self.partida.dialogo_texto_ia = (
             f"[{self.partida.dialogo_enemigo}]: {resultado['respuesta']}"
         )
@@ -225,6 +307,12 @@ class DialogoController:
 
     def preparar_transicion(self, resultado):
         self.partida.dialogo_resultado = resultado
+        if self.persistencia and self.conversacion_db_id is not None:
+            self.persistencia.finalizar_conversacion(
+                self.conversacion_db_id,
+                resultado,
+            )
+            self.conversacion_db_id = None
         if resultado == "victoria":
             self.partida.dialogo_texto_ia = (
                 "Negociación exitosa: el adversario acepta no combatir."

@@ -34,7 +34,6 @@ from recursos.constantes import (
     DIALOGO_CHAT_RESPUESTA_MAX_LINEAS,
     DIALOGO_CURSOR_ESTADOS,
     DIALOGO_ESTADISTICA_MAXIMA,
-    DIALOGO_PERSONAJES,
     DIALOGO_PUNTOS_CICLO,
     DIALOGO_FONDO_INPUT,
     DIALOGO_FONT_PEQUENO,
@@ -85,9 +84,10 @@ from recursos.constantes import (
 
 
 class DialogoVista:
-    def __init__(self, pantalla, partida, recursos):
+    def __init__(self, pantalla, partida, recursos, personajes):
         self.pantalla = pantalla
         self.partida = partida
+        self.personajes = personajes
         self.fondo = recursos.fondo_3
         self.titulo = pygame.font.Font(None, DIALOGO_FONT_TITULO)
         self.texto = pygame.font.Font(None, DIALOGO_FONT_TEXTO)
@@ -310,10 +310,11 @@ class DialogoVista:
         )
         colores = (DIALOGO_VERDE, DIALOGO_MORADO)
         alturas = (DIALOGO_SELECTOR_OPCION_1_Y, DIALOGO_SELECTOR_OPCION_2_Y)
-        for indice, personaje in enumerate(DIALOGO_PERSONAJES.values()):
+        for indice, personaje in enumerate(self.personajes):
             seleccionado = indice == self.partida.dialogo_seleccion
             marcador = "> " if seleccionado else "  "
-            etiqueta = f"{marcador}{personaje['nombre']} - {personaje['personalidad']}"
+            rasgo = personaje["personalidad"].partition(".")[0]
+            etiqueta = f"{marcador}{personaje['nombre']} - {rasgo}"
             color = DIALOGO_AMARILLO if seleccionado else colores[indice]
             texto = self.texto.render(etiqueta, True, color)
             self.pantalla.blit(

@@ -2,6 +2,9 @@
 .venv/
 venv/
 .env/
+base_datos/*.db
+base_datos/*.db-shm
+base_datos/*.db-wal
 
 # Caché de Python
 __pycache__/

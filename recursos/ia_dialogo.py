@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -10,25 +9,30 @@ from recursos.constantes import (
     OLLAMA_URL_CHAT,
 )
 
+INSTRUCCIONES_GENERALES = (
+    "Responde en español, de forma breve y coherente con el historial. "
+    "Evalúa exclusivamente el último mensaje del jugador. Al inicio no conoces "
+    "al jugador ni sabes por qué está aquí o si sus intenciones son pacíficas. "
+    "No des por hecho que busca negociar o combatir. Si el mensaje es ambiguo "
+    "o solo un saludo, pide una aclaración concreta. No aceptes propuestas ni "
+    "cambies de opinión sin evaluar razones claras y coherentes. Decide si el "
+    "mensaje afecta al personaje; si no, usa afecta=false y deltas en 0. Si "
+    "afecta, usa deltas enteros entre -20 y 20. Devuelve únicamente un objeto "
+    "JSON válido con estas claves y tipos: "
+    '{"respuesta": string, "emocion": string, "afecta": boolean, '
+    '"delta_confianza": integer, "delta_miedo": integer}.'
+)
+
 
 class DialogoIA:
-    def __init__(self):
-        contenido = (
-            Path(__file__).resolve().parent / "personalidades.txt"
-        ).read_text(encoding="utf-8")
-        self.instrucciones, self.personalidades = self._cargar_contexto(contenido)
-
-    def responder(self, personaje_id, estado, historial, mensaje):
-        if personaje_id not in self.personalidades:
-            raise ValueError(f"No existe contexto para el personaje '{personaje_id}'.")
-
+    def responder(self, personaje, estado, historial, mensaje):
         mensajes = [
             {
                 "role": "system",
                 "content": (
-                    f"{self.instrucciones}\n\n"
-                    f"{self.personalidades[personaje_id]}\n\n"
-                    f"Personalidad seleccionada: [{personaje_id}]. "
+                    f"{INSTRUCCIONES_GENERALES}\n\n"
+                    f"{personaje['personalidad']}\n\n"
+                    f"Personalidad seleccionada: [{personaje['codigo']}]. "
                     f"Estado actual: emoción={estado['emocion']}, "
                     f"confianza={estado['confianza']}, miedo={estado['miedo']}. "
                     "Evalúa el mensaje actual y responde siguiendo exactamente el JSON indicado."
@@ -87,30 +91,6 @@ class DialogoIA:
             ) from error
 
         return self._validar_resultado(resultado)
-
-    @staticmethod
-    def _cargar_contexto(contenido):
-        instrucciones = []
-        personalidades = {}
-        personaje_actual = None
-
-        for linea in contenido.splitlines():
-            encabezado = linea.strip()
-            if encabezado.startswith("[") and encabezado.endswith("]"):
-                personaje_actual = encabezado[1:-1]
-                personalidades[personaje_actual] = []
-            elif personaje_actual is None:
-                instrucciones.append(linea)
-            else:
-                personalidades[personaje_actual].append(linea)
-
-        return (
-            "\n".join(instrucciones).strip(),
-            {
-                personaje: "\n".join(lineas).strip()
-                for personaje, lineas in personalidades.items()
-            },
-        )
 
     @staticmethod
     def _validar_resultado(resultado):
