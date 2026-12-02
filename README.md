@@ -99,3 +99,9 @@ Si `git status` indica que no hay cambios, no hace falta crear un commit. Antes 
 ```bash
 git pull origin beta
 ```
+
+## Limpieza de la mascota
+
+En la pantalla principal, arrastra el jabón desde el lateral izquierdo sobre las manchas para aplicar espuma. Después, arrastra la ducha sobre la mascota para enjuagarla. La suciedad inicia en 100 en una partida nueva y no se muestra como indicador. El estado se conserva al cambiar de habitación durante la sesión; el proyecto todavía no cuenta con guardado de partidas.
+
+El lavado solo está disponible en Baño. En Sala, **Comprar** abre la tienda; en Cocina, **Cocinar** permite crear un pay de manzana con harina, huevo, leche y manzana, y **Comer** muestra los alimentos disponibles. El dinero y las cantidades del inventario se conservan durante la partida actual.

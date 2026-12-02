@@ -13,8 +13,26 @@ class PrincipalVista:
         self.frames = recursos.animaciones["idle_mascota"]
         self.frame = 0
         self.contador = 0
+        self.mascota_rect = self.frames[0].get_rect(topleft=(300, 250))
+        self.cuerpo_mascota_rect = self.frames[0].get_bounding_rect().move(
+            self.mascota_rect.topleft
+        )
 
         self.fuente_boton = pygame.font.Font(None, 26)
+        self.fuente_dinero = pygame.font.Font(None, 26)
+        self.fuente_modal = pygame.font.Font(None, 34)
+        self.fuente_modal_item = pygame.font.Font(None, 23)
+        self.fuente_modal_detalle = pygame.font.Font(None, 20)
+        self.modal = None
+        self.mensaje_modal = ""
+        self.rect_modal = pygame.Rect(35, 90, ANCHO - 70, 420)
+        self.btn_cerrar_modal = pygame.Rect(
+            self.rect_modal.right - 52, self.rect_modal.y + 12, 38, 38
+        )
+        self.rectangulos_tienda = self._crear_rectangulos_tienda()
+        self.btn_crear_pay = pygame.Rect(
+            self.rect_modal.right - 165, self.rect_modal.y + 190, 125, 44
+        )
 
         margen_x = max(12, int(ANCHO * 0.025))
         margen_y = max(12, int(ALTO * 0.025))
@@ -36,6 +54,45 @@ class PrincipalVista:
 
         self.btn_habitaciones = self._crear_botones_habitacion(margen_x, margen_y)
         self._botones_accion = self._crear_botones_accion(margen_x)
+        self.posiciones_originales_herramientas = {
+            "jabon": (24, 320),
+            "ducha": (24, 414),
+        }
+        self.rectangulos_herramientas = {
+            nombre: pygame.Rect(posicion, (76, 76))
+            for nombre, posicion in self.posiciones_originales_herramientas.items()
+        }
+        self.herramienta_arrastrada = None
+        self.ducha_activa = False
+
+    def _crear_rectangulos_tienda(self):
+        ancho_tarjeta = 165
+        separacion = 10
+        x_inicial = self.rect_modal.x + 20
+        y = self.rect_modal.y + 65
+        return {
+            item: {
+                "tarjeta": pygame.Rect(
+                    x_inicial + indice * (ancho_tarjeta + separacion),
+                    y,
+                    ancho_tarjeta,
+                    220,
+                ),
+                "imagen": pygame.Rect(
+                    x_inicial + indice * (ancho_tarjeta + separacion) + 10,
+                    y + 15,
+                    68,
+                    68,
+                ),
+                "boton": pygame.Rect(
+                    x_inicial + indice * (ancho_tarjeta + separacion) + 12,
+                    y + 112,
+                    ancho_tarjeta - 24,
+                    42,
+                ),
+            }
+            for indice, item in enumerate(self.partida.PRECIOS_TIENDA)
+        }
 
     def _crear_botones_habitacion(self, margen_x, margen_y):
         nombres = (
@@ -63,7 +120,7 @@ class PrincipalVista:
             "habitacion": ("Descansar",),
             "sala": ("Comprar", "Combatir"),
             "cocina": ("Comer", "Cocinar"),
-            "bano": ("Duchar",),
+            "bano": (),
         }
         botones = {}
         ancho = int(ANCHO * 0.2)
@@ -101,13 +158,285 @@ class PrincipalVista:
         rect_txt = surf_txt.get_rect(center=rect.center)
         self.pantalla.blit(surf_txt, rect_txt)
 
+    def iniciar_arrastre(self, posicion):
+        if self.partida.habitacion != "bano" or self.modal:
+            return None
+        for nombre, rect in self.rectangulos_herramientas.items():
+            if rect.collidepoint(posicion):
+                self.herramienta_arrastrada = nombre
+                self.mover_herramienta(nombre, posicion)
+                return nombre
+        return None
+
+    def mover_herramienta(self, nombre, posicion):
+        rect = self.rectangulos_herramientas[nombre]
+        rect.center = posicion
+        if nombre == "ducha":
+            self.ducha_activa = rect.colliderect(self.cuerpo_mascota_rect)
+
+    def soltar_herramienta(self, nombre):
+        self.rectangulos_herramientas[nombre].topleft = (
+            self.posiciones_originales_herramientas[nombre]
+        )
+        if nombre == "ducha":
+            self.ducha_activa = False
+        self.herramienta_arrastrada = None
+
+    def restablecer_herramientas(self):
+        for nombre, posicion in self.posiciones_originales_herramientas.items():
+            self.rectangulos_herramientas[nombre].topleft = posicion
+        self.herramienta_arrastrada = None
+        self.ducha_activa = False
+
+    def abrir_modal(self, tipo):
+        self.modal = tipo
+        self.mensaje_modal = ""
+
+    def cerrar_modal(self):
+        self.modal = None
+        self.mensaje_modal = ""
+
+    def rectangulos_comida(self):
+        disponibles = (
+            item
+            for item, cantidad in self.partida.inventario.items()
+            if cantidad > 0
+        )
+        return {
+            item: pygame.Rect(
+                self.rect_modal.x + 485,
+                self.rect_modal.y + 65 + indice * 58,
+                110,
+                40,
+            )
+            for indice, item in enumerate(disponibles)
+        }
+
+    def accion_modal_en(self, posicion):
+        if self.btn_cerrar_modal.collidepoint(posicion):
+            return "cerrar", None
+
+        if self.modal == "tienda":
+            for item, rects in self.rectangulos_tienda.items():
+                if rects["boton"].collidepoint(posicion):
+                    return "comprar", item
+        elif self.modal == "recetas" and self.btn_crear_pay.collidepoint(posicion):
+            return "crear_pay", None
+        elif self.modal == "comida":
+            for item, rect in self.rectangulos_comida().items():
+                if rect.collidepoint(posicion):
+                    return "comer", item
+        return None
+
+    def manchas_tocadas_por_jabon(self, posiciones):
+        rect_jabon = self.rectangulos_herramientas["jabon"]
+        return [
+            posicion
+            for posicion in posiciones
+            if rect_jabon.colliderect(self._rect_manchas(posicion))
+        ]
+
+    def ducha_sobre_mascota(self):
+        return self.rectangulos_herramientas["ducha"].colliderect(
+            self.cuerpo_mascota_rect
+        )
+
+    def _rect_manchas(self, posicion):
+        centro = (
+            self.mascota_rect.x + int(posicion[0] * self.mascota_rect.width),
+            self.mascota_rect.y + int(posicion[1] * self.mascota_rect.height),
+        )
+        return pygame.Rect(0, 0, 28, 28).move(
+            centro[0] - 14,
+            centro[1] - 14,
+        )
+
+    def _dibujar_herramienta(self, nombre):
+        if nombre == "ducha" and self.ducha_activa:
+            imagen = self.recursos.items["ducha_1"]
+        else:
+            imagen = self.recursos.items[nombre if nombre != "ducha" else "ducha_0"]
+
+        rect = self.rectangulos_herramientas[nombre]
+        if imagen is not None:
+            self.pantalla.blit(imagen, rect)
+        else:
+            color = (100, 170, 210) if nombre == "ducha" else (235, 220, 160)
+            pygame.draw.rect(self.pantalla, color, rect, border_radius=12)
+            etiqueta = "D" if nombre == "ducha" else "J"
+            texto = self.fuente_boton.render(etiqueta, True, (40, 40, 40))
+            self.pantalla.blit(texto, texto.get_rect(center=rect.center))
+
+    def _dibujar_icono(self, item, rect):
+        imagen = self.recursos.items.get(item)
+        if imagen is not None:
+            if imagen.get_size() != rect.size:
+                imagen = pygame.transform.smoothscale(imagen, rect.size)
+            self.pantalla.blit(imagen, rect.topleft)
+        else:
+            pygame.draw.rect(self.pantalla, (210, 210, 210), rect, border_radius=8)
+            nombre = self.partida.ITEMS[item]
+            texto = self.fuente_modal_detalle.render(nombre[:8], True, NEGRO)
+            self.pantalla.blit(texto, texto.get_rect(center=rect.center))
+
+    def _dibujar_modal(self):
+        velo = pygame.Surface((ANCHO, ALTO), pygame.SRCALPHA)
+        velo.fill((0, 0, 0, 150))
+        self.pantalla.blit(velo, (0, 0))
+        pygame.draw.rect(
+            self.pantalla, (245, 242, 230), self.rect_modal, border_radius=12
+        )
+        pygame.draw.rect(
+            self.pantalla, NEGRO, self.rect_modal, 2, border_radius=12
+        )
+        titulos = {
+            "tienda": "Tienda",
+            "recetas": "Recetas",
+            "comida": "Comida disponible",
+        }
+        titulo = self.fuente_modal.render(titulos[self.modal], True, NEGRO)
+        self.pantalla.blit(titulo, (self.rect_modal.x + 22, self.rect_modal.y + 15))
+        self._dibujar_boton(self.btn_cerrar_modal, "X")
+
+        if self.modal == "tienda":
+            self._dibujar_tienda()
+        elif self.modal == "recetas":
+            self._dibujar_recetas()
+        elif self.modal == "comida":
+            self._dibujar_comida()
+
+        if self.mensaje_modal:
+            color = (160, 35, 35)
+            mensaje = self.fuente_modal_item.render(
+                self.mensaje_modal, True, color
+            )
+            self.pantalla.blit(
+                mensaje,
+                mensaje.get_rect(
+                    center=(
+                        self.rect_modal.centerx,
+                        self.rect_modal.bottom - 34,
+                    )
+                ),
+            )
+
+    def _dibujar_tienda(self):
+        for item, rects in self.rectangulos_tienda.items():
+            tarjeta = rects["tarjeta"]
+            pygame.draw.rect(
+                self.pantalla, (255, 255, 255), tarjeta, border_radius=8
+            )
+            pygame.draw.rect(self.pantalla, NEGRO, tarjeta, 1, border_radius=8)
+            self._dibujar_icono(item, rects["imagen"])
+
+            precio = self.partida.PRECIOS_TIENDA[item]
+            cantidad = self.partida.inventario[item]
+            nombre = self.fuente_modal_detalle.render(
+                self.partida.ITEMS[item], True, NEGRO
+            )
+            nombre_precio = self.fuente_modal_detalle.render(
+                f"Precio: {precio}", True, NEGRO
+            )
+            nombre_cantidad = self.fuente_modal_detalle.render(
+                f"Cantidad: {cantidad}", True, NEGRO
+            )
+            self.pantalla.blit(
+                nombre, (rects["imagen"].right + 5, tarjeta.y + 17)
+            )
+            self.pantalla.blit(
+                nombre_precio, (rects["imagen"].right + 5, tarjeta.y + 39)
+            )
+            self.pantalla.blit(
+                nombre_cantidad, (rects["imagen"].right + 5, tarjeta.y + 61)
+            )
+            self._dibujar_boton(
+                rects["boton"],
+                "comprar",
+                rects["boton"].collidepoint(pygame.mouse.get_pos()),
+            )
+
+    def _dibujar_recetas(self):
+        imagen_rect = pygame.Rect(
+            self.rect_modal.x + 55, self.rect_modal.y + 120, 110, 110
+        )
+        self._dibujar_icono("pay_manzana", imagen_rect)
+        nombre = self.fuente_modal_item.render("Pay de manzana", True, NEGRO)
+        ingredientes = self.fuente_modal_detalle.render(
+            "Requiere: 1 huevo, 1 leche, 1 manzana y 1 harina",
+            True,
+            NEGRO,
+        )
+        self.pantalla.blit(nombre, (self.rect_modal.x + 190, self.rect_modal.y + 135))
+        self.pantalla.blit(
+            ingredientes, (self.rect_modal.x + 190, self.rect_modal.y + 175)
+        )
+        self._dibujar_boton(
+            self.btn_crear_pay,
+            "crear",
+            self.btn_crear_pay.collidepoint(pygame.mouse.get_pos()),
+        )
+
+    def _dibujar_comida(self):
+        botones = self.rectangulos_comida()
+        if not botones:
+            mensaje = self.fuente_modal_item.render(
+                "No hay comida en el inventario.", True, NEGRO
+            )
+            self.pantalla.blit(
+                mensaje,
+                mensaje.get_rect(center=(self.rect_modal.centerx, self.rect_modal.centery)),
+            )
+            return
+
+        for indice, (item, boton) in enumerate(botones.items()):
+            fila_y = self.rect_modal.y + 65 + indice * 58
+            imagen_rect = pygame.Rect(self.rect_modal.x + 100, fila_y - 4, 48, 48)
+            self._dibujar_icono(item, imagen_rect)
+            cantidad = self.fuente_modal_item.render(
+                f"{self.partida.ITEMS[item]}  x{self.partida.inventario[item]}",
+                True,
+                NEGRO,
+            )
+            self.pantalla.blit(cantidad, (self.rect_modal.x + 175, fila_y + 9))
+            self._dibujar_boton(
+                boton, "comer", boton.collidepoint(pygame.mouse.get_pos())
+            )
+
     def dibujar(self):
 
         fondo = self.recursos.fondos_principal[self.partida.habitacion]
         self.pantalla.blit(fondo, (0, 0))
-        self.pantalla.blit(self.frames[self.frame], (300, 250))
+        self.pantalla.blit(self.frames[self.frame], self.mascota_rect)
+
+        mascota = self.partida.mascota
+        imagen_suciedad = self.recursos.items["suciedad"]
+        if imagen_suciedad is not None:
+            for posicion in mascota.manchas:
+                self.pantalla.blit(imagen_suciedad, self._rect_manchas(posicion))
+
+        imagen_burbujas = self.recursos.items["burbujas"]
+        if imagen_burbujas is not None:
+            for posicion in mascota.burbujas:
+                self.pantalla.blit(imagen_burbujas, self._rect_manchas(posicion))
+
+        if self.partida.habitacion == "bano":
+            for nombre in self.rectangulos_herramientas:
+                self._dibujar_herramienta(nombre)
+        elif self.herramienta_arrastrada:
+            self.restablecer_herramientas()
 
         pos_mouse = pygame.mouse.get_pos()
+        texto_dinero = self.fuente_dinero.render(
+            f"Dinero: {self.partida.dinero}", True, (255, 255, 255)
+        )
+        fondo_dinero = pygame.Rect(12, 12, texto_dinero.get_width() + 18, 38)
+        pygame.draw.rect(
+            self.pantalla, (35, 35, 40), fondo_dinero, border_radius=6
+        )
+        self.pantalla.blit(
+            texto_dinero,
+            texto_dinero.get_rect(center=fondo_dinero.center),
+        )
         self._dibujar_boton(self.btn_menu, "MENÚ", self.btn_menu.collidepoint(pos_mouse))
         self._dibujar_boton(self.btn_salir, "SALIR", self.btn_salir.collidepoint(pos_mouse))
         nombres_habitacion = {
@@ -126,6 +455,9 @@ class PrincipalVista:
 
         for nombre, boton in self.btn_acciones.items():
             self._dibujar_boton(boton, nombre, boton.collidepoint(pos_mouse))
+
+        if self.modal:
+            self._dibujar_modal()
 
     def actualizar(self):
 
