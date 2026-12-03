@@ -1,137 +1,112 @@
-# Ludus_Mentis
+# Ludus Mentis
 
-## Configuración inicial
+**Ludus Mentis** es un videojuego de escritorio desarrollado en Python que combina aventura, cuidado de una mascota, combate en 2D y conversaciones con personajes controlados por inteligencia artificial. El jugador explora distintas habitaciones, administra recursos y se relaciona con adversarios cuyas reacciones dependen de la conversación.
 
-### 1. Configurar SSH con GitHub
+El proyecto integra programación orientada a objetos, una arquitectura organizada en modelo-vista-controlador (MVC), persistencia relacional con SQLite y comunicación local con un modelo de lenguaje mediante Ollama.
 
-Si todavía no tienes una clave SSH, créala:
+## Objetivo del proyecto
+
+Desarrollar una experiencia interactiva que reúna varios sistemas de juego en una aplicación de escritorio:
+
+- Explorar la sala, la cocina, el baño y la habitación.
+- Cuidar a la mascota mediante actividades de limpieza.
+- Comprar artículos, administrar el inventario y preparar recetas.
+- Conversar con adversarios con personalidades y estados emocionales propios.
+- Desbloquear combates a partir de las interacciones y combatir con controles configurables.
+- Consultar información de la partida y su actividad en SQLite desde el juego.
+
+## Funcionalidades principales
+
+### Exploración y cuidado
+
+La partida se desarrolla en varias habitaciones con fondos y actividades propios. En el baño se puede limpiar a la mascota; en la sala se accede a la tienda y en la cocina se preparan alimentos, como el pay de manzana, con los ingredientes disponibles.
+
+### Diálogo con inteligencia artificial
+
+El juego envía los mensajes al servicio local Ollama. El modelo responde en español y devuelve información estructurada en JSON; el juego valida esa respuesta y actualiza, cuando corresponde, la confianza, el miedo y la emoción del personaje. Las personalidades y los estados de conversación se almacenan en SQLite.
+
+### Combate
+
+El sistema de combate incluye movimiento, salto doble, ataques, defensa y distintos niveles de dificultad. Cada victoria concede 25 monedas y queda registrada en la base de datos.
+
+### Persistencia y consultas
+
+SQLite conserva información asociada a la partida, como la habitación actual, el dinero, el inventario, las teclas asignadas y los registros de conversaciones y combates. La pantalla de consultas permite revisar la información del juego; algunas secciones son de solo lectura para proteger los datos.
+
+La persistencia cubre los datos indicados, pero no equivale a guardar y restaurar cada aspecto temporal de la partida.
+
+## Arquitectura
+
+El código está dividido por responsabilidad:
+
+| Directorio o archivo | Responsabilidad |
+| --- | --- |
+| `main.py` | Inicializa Pygame, conecta los componentes y ejecuta el ciclo principal del juego. |
+| `modelo/` | Estado de la partida, entidades del juego y acceso a SQLite. |
+| `vista/` | Interfaz, pantallas y representación visual. |
+| `controlador/` | Entrada del usuario y coordinación de la lógica de cada pantalla. |
+| `recursos/` | Constantes, recursos multimedia, utilidades e integración con Ollama. |
+| `base_datos/schema.sql` | Esquema, relaciones, restricciones, vistas y datos iniciales de SQLite. |
+| `assets/` | Sprites, fondos, objetos, música y efectos de sonido. |
+| `tests/` | Pruebas automatizadas de mascota, economía y persistencia. |
+
+### Diagrama del modelo de datos
+
+[Consultar el diagrama UML/relacional de la base de datos](https://drawsql.app/teams/ruelas/diagrams/lutus-mentis).
+
+## Requisitos
+
+- Python 3.12 recomendado.
+- Pygame para ejecutar la aplicación.
+- Ollama y el modelo `qwen2.5:7b-instruct` para utilizar las conversaciones con IA.
+
+SQLite y las bibliotecas HTTP/JSON utilizadas por el juego forman parte de la biblioteca estándar de Python. Ollama debe estar disponible en `http://localhost:11434`; no se requiere una clave de API externa.
+
+## Instalación y ejecución
+
+Desde la carpeta del proyecto, crea y activa un entorno virtual. En Linux o macOS:
 
 ```bash
-ssh-keygen -t ed25519 -C "tu-correo-de-GitHub"
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
-Pulsa **Enter** para aceptar la ubicación sugerida. Si ya existe una clave y no quieres reemplazarla, no confirmes la sobrescritura.
+En Windows PowerShell:
 
-Inicia el agente SSH, agrega la clave y muestra la clave pública:
-
-```bash
-eval "$(ssh-agent -s)"
-ssh-add ~/.ssh/id_ed25519
-cat ~/.ssh/id_ed25519.pub
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-Copia la clave pública y agrégala en GitHub en **Settings → SSH and GPG keys → New SSH key**. Comparte únicamente la clave `.pub`; nunca compartas la clave privada `id_ed25519`.
-
-Prueba la conexión:
-
-```bash
-ssh -T git@github.com
-```
-
-### 2. Configurar Git
-
-Usa tu nombre y el correo asociado con GitHub:
-
-```bash
-git config --global user.name "Tu nombre"
-git config --global user.email "tu-correo-de-GitHub"
-```
-
-### 3. Clonar directamente la rama `beta`
-
-Ve a la carpeta donde quieras guardar el proyecto y clona la rama `beta`:
-
-```bash
-mkdir 
-cd 
-git clone --branch beta --single-branch git@github.com:noeruelasg06-create/Ludus_Mentis.git
-cd Ludus_Mentis
-git status
-```
-
-### 4. Instalar Pygame
-
-Activa el entorno de Python que usarás para el proyecto y luego instala Pygame:
+Instala Pygame:
 
 ```bash
 python -m pip install pygame
 ```
 
-En Linux, si el comando `python` no existe, usa:
-
-```bash
-python3 -m pip install pygame
-```
-
-Comprueba que se instaló correctamente:
-
-```bash
-python -c "import pygame; print(pygame.version.ver)"
-```
-
-### 5. Configurar Ollama para el diálogo
-
-Instala Ollama desde [ollama.com](https://ollama.com/), inicia el servicio y
-descarga el modelo configurado para el juego:
+Para habilitar los diálogos con IA, instala Ollama y asegúrate de que el servicio esté en ejecución. Si no se inicia automáticamente, ejecuta `ollama serve` en una terminal aparte. Después descarga el modelo configurado:
 
 ```bash
 ollama pull qwen2.5:7b-instruct
 ```
 
-El juego envía los mensajes a `http://localhost:11434` y recibe respuestas
-JSON para la contestación, emoción y cambios de confianza/miedo. La personalidad
-de cada adversario se guarda en la tabla `enemigos` de SQLite. El modelo y la
-dirección del servicio se configuran en `recursos/constantes.py`.
-
-
-## Subir cambios a `beta`
-
-Después de editar archivos, ejecuta:
+Con el servicio Ollama en ejecución, inicia el juego desde la raíz del proyecto:
 
 ```bash
-git add .
-git commit -m "Describe brevemente tus cambios"
-git push origin beta
+python main.py
 ```
 
-Si `git status` indica que no hay cambios, no hace falta crear un commit. Antes de empezar a trabajar en una copia que ya existe, actualízala con:
+> Sin Ollama disponible, las funciones que solicitan respuestas de IA no podrán completar la conversación. La exploración, el combate y los demás sistemas locales no requieren una conexión a un servicio externo.
 
-```bash
-git pull origin beta
-```
+## Controles predeterminados
 
-## Limpieza de la mascota
+Los controles se pueden reasignar desde **Ajustes → Cambiar teclas**.
 
-En la pantalla principal, arrastra el jabón desde el lateral izquierdo sobre las manchas para aplicar espuma. Después, arrastra la ducha sobre la mascota para enjuagarla. La suciedad inicia en 100 en una partida nueva y no se muestra como indicador. El estado se conserva al cambiar de habitación durante la sesión; el proyecto todavía no cuenta con guardado de partidas.
+| Acción | Tecla |
+| --- | --- |
+| Moverse | Flechas o `A` / `D` |
+| Saltar | Flecha arriba o `C` |
+| Ataque fuerte | `R` |
+| Ataque especial | `W` |
+| Bloquear | `P` |
 
-El lavado solo está disponible en Baño. En Sala, **Comprar** abre la tienda; en Cocina, **Cocinar** permite crear un pay de manzana con harina, huevo, leche y manzana, y **Comer** muestra los alimentos disponibles. El dinero y las cantidades del inventario se conservan durante la partida actual.
-
-En **Ajustes → Cambiar teclas** puedes reasignar los controles de movimiento,
-salto y combate, o restaurar los valores predeterminados. Las asignaciones,
-la tienda, el inventario, las recetas y los movimientos de dinero se guardan
-en SQLite vinculados a la partida. Cada victoria en combate agrega 25 monedas
-y registra el combate que generó la recompensa. Desde **Ajustes → Consultas
-SQLite** se pueden revisar las partidas, combates, artículos, inventario,
-recetas, movimientos y controles; esas secciones relacionadas son de solo
-lectura para evitar cambios accidentales.
-
-La pantalla principal muestra la vida porcentual junto al dinero. Cada batalla
-terminada conserva la vida restante y agrega hasta 30 puntos de suciedad a la
-mascota (sin superar 100). En **Comer**, la manzana, la leche y el pay recuperan
-10 puntos porcentuales de vida; el pay recupera 60 y además otorga +30% al
-ataque lateral y de proyectil durante el siguiente combate. Consumir más de un
-pay no acumula el bono. **Descansar** recupera 5 puntos; la vida nunca supera
-el 100%.
-
-En el selector de adversario puedes elegir entre Lancer y Spectro. El fondo
-cambia con la flecha de selección y cada rival usa sus propias animaciones en
-combate. Las hojas nuevas de Spectro usan doce cuadros; se conserva el canal
-transparente del reposo y se elimina el fondo negro de los ataques. Si Spectro
-se mueve, se reutiliza el reposo porque no hay una hoja de carrera. Los ataques
-sincronizan el disparo con la pose y tanto Lancer como Spectro usan la hoja
-violeta nueva como proyectil; el ataque aéreo la orienta hacia abajo al caer
-sobre el jugador. El disparo lateral de Spectro aparece a media altura de su
-personaje. La escala del proyectil violeta se ajusta al tamaño visible del que
-lo lanza. Los ataques laterales usan la animación propia de cada rival y Spectro
-conserva su animación aérea separada; sus cuadros se recortan y normalizan para
-que el brillo no cambie el tamaño aparente del personaje.
